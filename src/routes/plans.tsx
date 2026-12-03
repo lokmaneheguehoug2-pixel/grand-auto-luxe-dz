@@ -301,9 +301,6 @@ function PlansPage() {
                     <div className="text-xs text-white/40">
                       {isYearly ? Math.round(plan.price / 12).toLocaleString() + " DZD/شهر" : plan.periodEn}
                     </div>
-                    {plan.savings && (
-                      <div className="text-xs text-green-400 mt-1">{plan.savings}</div>
-                    )}
                   </div>
 
                   {/* Features */}

@@ -27,6 +27,7 @@ type Vehicle = {
   current_highest_bid?: number;
   starting_price?: number;
   previous_price?: number | null;
+  status: string;
 };
 
 export function CompareTray() {
@@ -215,6 +216,7 @@ function CompareTable({ ids }: { ids: string[] }) {
               current_highest_bid: data.current_highest_bid,
               starting_price: data.starting_price,
               previous_price: data.previous_price ?? null,
+              status: data.status || "active",
             });
           }
         }

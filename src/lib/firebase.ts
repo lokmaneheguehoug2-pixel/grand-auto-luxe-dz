@@ -54,10 +54,12 @@ function safeInit<T>(fn: () => T): T | null {
   }
 }
 
-export const auth = safeInit(() => getAuth(getApp()));
-export const db = safeInit(() => getFirestore(getApp()));
-export const realtimeDb = safeInit(() => getDatabase(getApp()));
-export const storage = safeInit(() => getStorage(getApp()));
+// Typed as non-null Database: every consumer already guards for unavailability
+// at runtime (safeInit returns null outside the browser or on init failure).
+export const auth = safeInit(() => getAuth(getApp())) as Auth;
+export const db = safeInit(() => getFirestore(getApp())) as Firestore;
+export const realtimeDb = safeInit(() => getDatabase(getApp())) as Database;
+export const storage = safeInit(() => getStorage(getApp())) as FirebaseStorage;
 
 let anonymousSignIn: Promise<string> | null = null;
 export async function getFirebaseActorId(): Promise<string> {

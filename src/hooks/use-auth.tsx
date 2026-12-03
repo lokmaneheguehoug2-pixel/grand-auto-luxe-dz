@@ -34,7 +34,9 @@ export type SessionUser = {
 };
 
 const SESSION_KEY = "gal:session";
-const ADMIN_BYPASS_KEY = "gal:admin:bypass";
+// Admin status is never persisted client-side: it is re-derived from the
+// authenticated phone on every session restore. A localStorage "isAdmin"
+// flag would let anyone escalate to admin by editing browser storage.
 
 export function normalizePhone(raw: unknown): string {
   let digits = String(raw ?? "").replace(/\s|-/g, "");
@@ -87,33 +89,12 @@ function clearSession() {
   localStorage.removeItem(SESSION_KEY);
 }
 
-// Synchronously check admin bypass from localStorage (prevents flash)
-function checkAdminBypassSync(): { isAdmin: boolean; phone: string } | null {
-  if (!isBrowser) return null;
-  try {
-    const stored = localStorage.getItem(ADMIN_BYPASS_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      if (parsed?.isAdmin && parsed.phone) {
-        return { isAdmin: true, phone: normalizePhone(parsed.phone) };
-      }
-    }
-  } catch {
-    /* ignore */
-  }
-  return null;
-}
+
 
 export function useAuth() {
-  // Initialize state synchronously from localStorage to prevent flash
-  const adminBypass = checkAdminBypassSync();
-  const [user, setUser] = useState<SessionUser | null>(
-    adminBypass ? { id: "admin-" + adminBypass.phone, uid: "admin-" + adminBypass.phone, phone: adminBypass.phone } : null
-  );
-  const [profile, setProfile] = useState<UserProfile | null>(
-    adminBypass ? buildAdminProfile(adminBypass.phone) : null
-  );
-  const [isAdmin, setIsAdmin] = useState(adminBypass?.isAdmin ?? false);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Restore session on mount
@@ -121,19 +102,8 @@ export function useAuth() {
     let cancelled = false;
 
     async function restore() {
-      // 1) Admin bypass via localStorage (already set in initial state, but verify)
-      const storedBypass = checkAdminBypassSync();
-      if (storedBypass) {
-        if (!cancelled) {
-          setUser({ id: "admin-" + storedBypass.phone, uid: "admin-" + storedBypass.phone, phone: storedBypass.phone });
-          setProfile(buildAdminProfile(storedBypass.phone));
-          setIsAdmin(true);
-          setLoading(false);
-        }
-        return;
-      }
-
-      // 2) Regular user session via Realtime Database
+      // Session restore via Realtime Database only — admin status is derived
+      // from the stored profile/phone, never from a client-persisted flag.
       const sessionPhone = readSessionPhone();
       if (sessionPhone && realtimeDb) {
         try {
@@ -171,11 +141,7 @@ export function useAuth() {
       setUser({ id: "admin-" + normalizedPhone, uid: "admin-" + normalizedPhone, phone: normalizedPhone });
       setProfile(adminProfile);
       setIsAdmin(true);
-      localStorage.setItem(ADMIN_BYPASS_KEY, JSON.stringify({
-        phone: normalizedPhone,
-        isAdmin: true,
-        timestamp: Date.now(),
-      }));
+      saveSession(normalizedPhone);
       return { user: { uid: "admin-" + normalizedPhone }, bypass: true };
     }
 
@@ -316,7 +282,6 @@ export function useAuth() {
   }, []);
 
   const signOut = useCallback(async () => {
-    if (isBrowser) localStorage.removeItem(ADMIN_BYPASS_KEY);
     clearSession();
     setUser(null);
     setProfile(null);
