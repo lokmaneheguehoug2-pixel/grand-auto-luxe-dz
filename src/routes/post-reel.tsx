@@ -35,7 +35,7 @@ function PostReelPage() {
   const [dailyLimitReached, setDailyLimitReached] = useState(false);
   const [checkingLimit, setCheckingLimit] = useState(true);
 
-  const isShowroom = profile?.subscription?.plan === "showroom";
+  const isShowroom = profile?.subscription_tier === "showroom" || profile?.subscription_tier === "dealer";
 
   useEffect(() => {
     if (!user) return;

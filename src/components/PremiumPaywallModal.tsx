@@ -24,18 +24,18 @@ type BillingCycle = "monthly";
 
 const PLAN_OPTIONS: Record<PlanTier, { name: string; nameAr: string; icon: typeof Zap; monthly: number; features: string[] }> = {
   individual: {
-    name: "Individual",
-    nameAr: "الخطة الفردية",
+    name: "Individual Pro",
+    nameAr: "برو فردية",
     icon: Zap,
     monthly: 1000,
-    features: ["1 post per day", "1 reel per day", "Standard listing"],
+    features: ["5 listings / month", "15 reels / month", "Up to 30 photos"],
   },
   showroom: {
-    name: "Showroom",
-    nameAr: "خطة المعرض",
+    name: "Showroom Pro",
+    nameAr: "برو معرض",
     icon: Building2,
     monthly: 2500,
-    features: ["Unlimited posts", "Unlimited reels", "Priority placement", "Verified dealer badge"],
+    features: ["20 listings / month", "50 reels / month", "Verified showroom badge", "Priority support"],
   },
 };
 
@@ -162,7 +162,7 @@ export function PremiumPaywallModal({ open, onOpenChange, reason, selectedPlan: 
             </div>
 
             <Button asChild variant="gold" className="w-full mt-5 h-12">
-              <Link to="/checkout" state={{ plan: planId }} onClick={() => onOpenChange(false)}>
+              <Link to="/checkout" search={{ plan: planId }} onClick={() => onOpenChange(false)}>
                 <Sparkles className="h-4 w-4 mr-2" />
                 رفع وصل الدفع · Continue <ArrowRight className="h-4 w-4 ml-2" />
               </Link>

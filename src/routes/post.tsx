@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useState, useRef, useCallback } from "react";
-import { push, set, ref as dbRef } from "firebase/database";
+import { useState, useRef, useCallback, useEffect } from "react";
+import { push, set, ref as dbRef, get } from "firebase/database";
 import { realtimeDb } from "@/lib/firebase";
 import { uploadImagesToCloudinary, uploadVideoToCloudinary } from "@/lib/cloudinary";
 import { useAuth } from "@/hooks/use-auth";
@@ -47,6 +47,28 @@ function PostPage() {
 
   // Instant state check
   const canPost = user && access !== "locked";
+
+  // Server-side-verified monthly listing quota per plan tier
+  const isShowroomTier = auth?.profile?.subscription_tier === "showroom" || auth?.profile?.subscription_tier === "dealer";
+  const isFreeTier = !auth?.profile || auth.profile.subscription_status === "trial" || access === "trial";
+  const MONTHLY_LISTING_LIMIT = isShowroomTier ? 20 : isFreeTier ? 2 : 5;
+  const [monthlyListingCount, setMonthlyListingCount] = useState<number | null>(null);
+  const [listingLimitLoading, setListingLimitLoading] = useState(true);
+  const monthlyLimitReached = monthlyListingCount !== null && monthlyListingCount >= MONTHLY_LISTING_LIMIT;
+
+  useEffect(() => {
+    if (!user || !realtimeDb || access === "locked") { setListingLimitLoading(false); return; }
+    const monthStart = new Date();
+    monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+    get(dbRef(realtimeDb, "vehicles")).then((snap) => {
+      if (snap.exists()) {
+        const all = Object.values(snap.val() as Record<string, any>);
+        const mineThisMonth = all.filter((v) => v.sellerId === user.id && v.created_at && new Date(v.created_at) >= monthStart).length;
+        setMonthlyListingCount(mineThisMonth);
+      } else { setMonthlyListingCount(0); }
+      setListingLimitLoading(false);
+    }).catch(() => setListingLimitLoading(false));
+  }, [user, access]);
 
   const handleFiles = useCallback((files: FileList | File[]) => {
     const arr = Array.from(files).filter((f) => f.type.startsWith("image/"));
@@ -107,6 +129,10 @@ function PostPage() {
     e.preventDefault();
     if (photos.length === 0) {
       toast.error("Please upload at least one photo.");
+      return;
+    }
+    if (monthlyLimitReached) {
+      toast.error(`بلغت الحد الشهري للنشر (${MONTHLY_LISTING_LIMIT} إعلانات). انتظر الشهر القادم أو رقِّ خطة الاشتراك.`);
       return;
     }
     setBusy(true);
@@ -393,8 +419,10 @@ function PostPage() {
           </div>
         )}
 
-        <Button type="submit" variant="gold" size="lg" className="w-full" disabled={busy || photos.length === 0}>
-          {busy ? (
+        <Button type="submit" variant="gold" size="lg" className="w-full" disabled={busy || photos.length === 0 || monthlyLimitReached}>
+          {monthlyLimitReached
+            ? `الحد الشهري بلوغ (${MONTHLY_LISTING_LIMIT}/${MONTHLY_LISTING_LIMIT})`
+            : busy ? (
             <>
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
               Uploading...

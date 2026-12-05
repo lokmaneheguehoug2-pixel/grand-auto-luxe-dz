@@ -19,7 +19,7 @@ export const SUBSCRIPTION_PLANS = {
 export type DealRating = "great" | "fair" | "above";
 export type DealInfo = { rating: DealRating; label: string; labelAr: string; badgeClass: string; diffPercent: number; averagePrice: number; similarCount: number; tooltip: string };
 const MIN_SAMPLE = 3;
-type ComparableVehicle = { brand: string; model: string; year: number; fixed_price: number | null; price_type: string; current_highest_bid: number | null; starting_price: number | null; status: string };
+type ComparableVehicle = { brand: string; model: string; year: number; fixed_price?: number | null; price_type: string; current_highest_bid?: number | null; starting_price?: number | null; status: string };
 
 export type GrandScore = { score: number; label: "Excellent" | "Good" | "Needs details"; labelAr: string; factors: string[] };
 

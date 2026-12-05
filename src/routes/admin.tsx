@@ -30,7 +30,7 @@ type FirebaseUser = {
   first_name: string;
   last_name: string;
   subscription_status: "trial" | "active" | "pending" | "locked" | "expired";
-  subscription_tier: "basic" | "pro" | "dealer" | null;
+  subscription_tier: "individual" | "showroom" | "basic" | "pro" | "dealer" | null;
   subscription_until: string | null;
   subscription_start_date?: string | null;
   trial_started_at: string;
@@ -875,11 +875,11 @@ function ReportsTab() {
   }, []);
 
   const resolveReport = async (report: Report) => {
-    try { await update(ref(realtimeDb, `reports/${report.id}/status`), "resolved"); setReports(reports.map((r) => r.id === report.id ? { ...r, status: "resolved" } : r)); toast.success("Report resolved"); } catch { toast.error("Failed to resolve"); }
+    try { await update(ref(realtimeDb, `reports/${report.id}`), { status: "resolved" }); setReports(reports.map((r) => r.id === report.id ? { ...r, status: "resolved" } : r)); toast.success("Report resolved"); } catch { toast.error("Failed to resolve"); }
   };
 
   const dismissReport = async (report: Report) => {
-    try { await update(ref(realtimeDb, `reports/${report.id}/status`), "dismissed"); setReports(reports.map((r) => r.id === report.id ? { ...r, status: "dismissed" } : r)); toast.success("Report dismissed"); } catch { toast.error("Failed to dismiss"); }
+    try { await update(ref(realtimeDb, `reports/${report.id}`), { status: "dismissed" }); setReports(reports.map((r) => r.id === report.id ? { ...r, status: "dismissed" } : r)); toast.success("Report dismissed"); } catch { toast.error("Failed to dismiss"); }
   };
 
   const deleteReport = async (report: Report) => {

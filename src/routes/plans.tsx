@@ -14,85 +14,132 @@ export const Route = createFileRoute("/plans")({
   component: PlansPage,
 });
 
-// The two authorized monthly subscription plans.
+// The authorized plans per the official spec.
+// planId matches checkout + admin ACTIVATION_PLANS ids.
 const PLANS = [
   {
+    id: "free",
+    planId: null,
+    name: "المجانية",
+    nameEn: "FREE",
+    period: "دائم",
+    periodEn: "Forever",
+    icon: Check,
+    price: 0,
+    features: [
+      "إعلانان نشطان كحد أقصى",
+      "ريل واحد شهرياً",
+      "تصفح وابحث عن السيارات",
+      "التواصل مع البائعين",
+    ],
+    featuresEn: [
+      "Up to 2 active listings",
+      "1 reel per month",
+      "Browse and search vehicles",
+      "Contact sellers",
+    ],
+    popular: false,
+  },
+  {
     id: "individual-monthly",
-    name: "خطة فردية",
-    nameEn: "Individual Plan",
+    planId: "individual-monthly",
+    name: "برو فردية",
+    nameEn: "Individual Pro",
     period: "شهري",
     periodEn: "Monthly",
     icon: Zap,
     price: SUBSCRIPTION_PRICES.individualMonthly,
     features: [
-      "إعلان واحد يومياً",
-      "صور حتى 30 صورة",
-      "نشر ريلز GRAND Stories",
+      "5 إعلانات شهرياً",
+      "15 ريل شهرياً",
+      "حتى 30 صورة للإعلان",
+      "نشر GRAND Stories",
       "دعم فني بالبريد",
-      "تجربة مجانية 72 ساعة",
     ],
     featuresEn: [
-      "1 post per day",
-      "Up to 30 images",
-      "Post GRAND Stories reels",
+      "5 listings per month",
+      "15 reels per month",
+      "Up to 30 photos per listing",
+      "Post GRAND Stories",
       "Email support",
-      "72h free trial",
     ],
     popular: false,
   },
   {
     id: "individual-yearly",
-    name: "خطة فردية",
-    nameEn: "Individual Plan",
+    planId: "individual-yearly",
+    name: "برو فردية",
+    nameEn: "Individual Pro",
     period: "سنوي",
     periodEn: "Yearly",
     icon: Zap,
     price: SUBSCRIPTION_PRICES.individualYearly,
-    features: ["إعلان واحد يومياً", "صور حتى 30 صورة", "نشر ريلز GRAND Stories", "وفر شهرين"],
-    featuresEn: ["1 post per day", "Up to 30 images", "Post GRAND Stories reels", "Save 2 months"],
+    features: [
+      "5 إعلانات شهرياً",
+      "15 ريل شهرياً",
+      "حتى 30 صورة للإعلان",
+      "نشر GRAND Stories",
+      "وفر 2,000 دج سنوياً",
+    ],
+    featuresEn: [
+      "5 listings per month",
+      "15 reels per month",
+      "Up to 30 photos per listing",
+      "Post GRAND Stories",
+      "Save 2,000 DZD per year",
+    ],
     popular: false,
   },
   {
     id: "showroom-monthly",
-    name: "خطة معرض",
-    nameEn: "Showroom Plan",
+    planId: "showroom-monthly",
+    name: "برو معرض",
+    nameEn: "Showroom Pro",
     period: "شهري",
     periodEn: "Monthly",
     icon: Building2,
     price: SUBSCRIPTION_PRICES.showroomMonthly,
     features: [
-      "إعلانات غير محدودة",
-      "صور حتى 30 صورة",
-      "ريلز GRAND Stories",
-      "شارة معرض موثق",
+      "20 إعلاناً شهرياً",
+      "50 ريل شهرياً",
+      "شارة معرض موثقة",
+      "حتى 30 صورة للإعلان",
       "دعم أولوية واتساب",
-      "إحصائيات متقدمة",
-      "تثبيت الإعلانات",
     ],
     featuresEn: [
-      "Unlimited posts",
-      "Up to 30 images",
-      "GRAND Stories reels",
+      "20 listings per month",
+      "50 reels per month",
       "Verified showroom badge",
+      "Up to 30 photos per listing",
       "Priority WhatsApp support",
-      "Advanced analytics",
-      "Pin listings",
     ],
     popular: true,
   },
   {
     id: "showroom-yearly",
-    name: "خطة معرض",
-    nameEn: "Showroom Plan",
+    planId: "showroom-yearly",
+    name: "برو معرض",
+    nameEn: "Showroom Pro",
     period: "سنوي",
     periodEn: "Yearly",
     icon: Building2,
     price: SUBSCRIPTION_PRICES.showroomYearly,
-    features: ["إعلانات غير محدودة", "شارة معرض موثق", "إحصائيات متقدمة", "وفر 5,000 دج"],
-    featuresEn: ["Unlimited listings", "Verified showroom badge", "Advanced analytics", "Save 5,000 DZD"],
+    features: [
+      "20 إعلاناً شهرياً",
+      "50 ريل شهرياً",
+      "شارة معرض موثقة",
+      "دعم أولوية واتساب",
+      "وفر 5,000 دج سنوياً",
+    ],
+    featuresEn: [
+      "20 listings per month",
+      "50 reels per month",
+      "Verified showroom badge",
+      "Priority WhatsApp support",
+      "Save 5,000 DZD per year",
+    ],
     popular: false,
   },
-
 ];
 
 // CCP Payment Details
@@ -250,10 +297,10 @@ function PlansPage() {
         )}
 
         {/* Plans grid - monthly individual and showroom options */}
-        <div className="grid md:grid-cols-2 gap-4 mb-12">
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mb-12">
           {PLANS.map((plan) => {
             const Icon = plan.icon;
-            const isYearly = false;
+            const isFree = plan.id === "free";
 
             return (
               <div
@@ -298,14 +345,12 @@ function PlansPage() {
                       </span>
                       <span className="text-white/60 text-sm">DZD</span>
                     </div>
-                    <div className="text-xs text-white/40">
-                      {isYearly ? Math.round(plan.price / 12).toLocaleString() + " DZD/شهر" : plan.periodEn}
-                    </div>
+                    <div className="text-xs text-white/40">{plan.periodEn}</div>
                   </div>
 
                   {/* Features */}
                   <ul className="space-y-2 mb-5 text-xs">
-                    {plan.features.slice(0, 5).map((f, i) => (
+                    {plan.features.map((f, i) => (
                       <li key={i} className="flex items-center gap-2">
                         <Check className="h-3 w-3 text-gold shrink-0" />
                         <span className="text-white/80">{f}</span>
@@ -314,16 +359,26 @@ function PlansPage() {
                   </ul>
 
                   {/* CTA */}
-                  <Button
-                    variant={plan.popular ? "gold" : "outline"}
-                    className={`w-full h-10 text-sm ${
-                      !plan.popular ? "border-gold/50 text-gold hover:bg-gold/10" : ""
-                    }`}
-                    onClick={() => handleSelectPlan(plan.id)}
-                  >
-                    <Sparkles className="h-3 w-3 mr-1" />
-                    اختر الخطة
-                  </Button>
+                  {isFree ? (
+                    <Button
+                      variant="outline"
+                      className="w-full h-10 text-sm border-white/20 text-white/70"
+                      disabled
+                    >
+                      الخطة الحالية الافتراضية
+                    </Button>
+                  ) : (
+                    <Button
+                      variant={plan.popular ? "gold" : "outline"}
+                      className={`w-full h-10 text-sm ${
+                        !plan.popular ? "border-gold/50 text-gold hover:bg-gold/10" : ""
+                      }`}
+                      onClick={() => handleSelectPlan(plan.id)}
+                    >
+                      <Sparkles className="h-3 w-3 mr-1" />
+                      اختر الخطة
+                    </Button>
+                  )}
                 </div>
               </div>
             );

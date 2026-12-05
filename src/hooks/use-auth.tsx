@@ -6,12 +6,13 @@ const isBrowser = typeof window !== "undefined" && typeof window.document !== "u
 
 // Admin credentials - ONLY these work for admin access
 const ADMIN_PHONES = ["0781606765", "781606765"];
-const ADMIN_PASSWORD = "LOK12MANE";
 
 export function isAdminPhone(phone: string): boolean {
   const normalized = normalizePhone(phone);
   return ADMIN_PHONES.includes(normalized) || ADMIN_PHONES.includes(phone);
 }
+
+export type SubscriptionTier = "individual" | "showroom" | "basic" | "pro" | "dealer" | null;
 
 export type UserProfile = {
   id: string;
@@ -19,7 +20,7 @@ export type UserProfile = {
   first_name: string;
   last_name: string;
   subscription_status: "trial" | "active" | "pending" | "locked";
-  subscription_tier: "basic" | "pro" | "dealer" | null;
+  subscription_tier: SubscriptionTier;
   subscription_until: string | null;
   trial_started_at: string;
   is_banned: boolean;
@@ -48,22 +49,6 @@ export function normalizePhone(raw: unknown): string {
 
 export function phoneToEmail(phone: unknown): string {
   return `${normalizePhone(phone).replace(/[^0-9]/g, "")}@grandauto.dz`;
-}
-
-function buildAdminProfile(phone: string): UserProfile {
-  return {
-    id: "admin-" + phone,
-    phone,
-    first_name: "Admin",
-    last_name: "User",
-    subscription_status: "active",
-    subscription_tier: "dealer",
-    subscription_until: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-    trial_started_at: new Date().toISOString(),
-    is_banned: false,
-    role: "admin",
-    created_at: new Date().toISOString(),
-  };
 }
 
 function saveSession(phone: string) {
@@ -131,21 +116,8 @@ export function useAuth() {
   const signIn = useCallback(async (phone: string, password: string, promoCode?: string) => {
     const normalizedPhone = normalizePhone(phone);
 
-    // Admin login: MUST match both phone AND password
-    const isAdminLogin = ADMIN_PHONES.includes(normalizedPhone) || ADMIN_PHONES.includes(phone);
-    if (isAdminLogin) {
-      if (password !== ADMIN_PASSWORD) {
-        throw new Error("wrong-password");
-      }
-      const adminProfile = buildAdminProfile(normalizedPhone);
-      setUser({ id: "admin-" + normalizedPhone, uid: "admin-" + normalizedPhone, phone: normalizedPhone });
-      setProfile(adminProfile);
-      setIsAdmin(true);
-      saveSession(normalizedPhone);
-      return { user: { uid: "admin-" + normalizedPhone }, bypass: true };
-    }
-
-    // Regular user: look up in Realtime Database
+    // Admin login: admin accounts live in the database like regular users.
+    // There is no hardcoded admin password: the stored profile's role decides.
     if (!realtimeDb) throw new Error("service-unavailable");
     const snap = await get(ref(realtimeDb, "users/" + normalizedPhone));
     if (!snap.exists()) {
@@ -229,7 +201,7 @@ export function useAuth() {
 
     // Check promo code if provided
     let subscriptionStatus: "trial" | "active" = "trial";
-    let subscriptionTier: "basic" | "pro" | "dealer" | null = null;
+    let subscriptionTier: SubscriptionTier = null;
     let subscriptionUntil: string = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString();
     let promoApplied = false;
 

@@ -58,10 +58,13 @@ function CheckoutPage() {
 
   const navigate = useNavigate();
   const routerState = useRouterState();
-  const checkoutState = (routerState.location.state as any) ?? {};
+  const checkoutState = {
+    ...(((routerState.location.search ?? {}) as unknown) as Record<string, unknown>),
+    ...(((routerState.location.state ?? {}) as unknown) as Record<string, unknown>),
+  };
   const pinListingId = checkoutState.pinListingId as string | undefined;
   const [pinDays, setPinDays] = useState<number>(Number(checkoutState.pinDays) || 1);
-  const planFromState = checkoutState.plan || "individual-monthly";
+  const planFromState = (checkoutState.plan as string) || "individual-monthly";
 
   const [plan, setPlan] = useState<string>(planFromState);
   const [file, setFile] = useState<File | null>(null);
