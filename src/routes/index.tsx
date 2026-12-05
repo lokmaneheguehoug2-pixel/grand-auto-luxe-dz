@@ -266,8 +266,24 @@ function HomeContent() {
   const [commentSubmitting, setCommentSubmitting] = useState(false);
   const [comments, setComments] = useState<Record<string, FeedComment[]>>({});
   const shuffleSeed = useRef<string>("");
+  const feedSettledRef = useRef(true);
 
   useEffect(() => {
+
+    // Safety net: never leave the feed skeleton hanging if Firebase connects
+    // but neither a value nor an error event settles within 12 seconds.
+    feedSettledRef.current = false;
+    const feedTimeoutId = window.setTimeout(() => {
+      if (!feedSettledRef.current) {
+        setVehicles([]);
+        setVehiclesError(true);
+        setLoading(false);
+      }
+    }, 12000);
+    const markFeedSettled = () => {
+      feedSettledRef.current = true;
+      window.clearTimeout(feedTimeoutId);
+    };
 
     const handleSnapshot = (data: unknown) => {
       try {
@@ -342,6 +358,7 @@ function HomeContent() {
         setVehiclesError(true);
         setVehicles([]);
       } finally {
+        markFeedSettled();
         setLoading(false);
       }
     };
@@ -373,6 +390,7 @@ function HomeContent() {
         .catch((error) => {
           console.warn("[v0] Firebase sign-in failed", error);
           if (cancelled) return;
+          markFeedSettled();
           setVehicles([]);
           setVehiclesError(true);
           setLoading(false);
@@ -400,13 +418,14 @@ function HomeContent() {
               console.warn("[v0] Firebase REST fallback failed", error);
             }
           }
-          if (!cancelled) { setVehicles([]); setVehiclesError(true); setLoading(false); }
+          if (!cancelled) { markFeedSettled(); setVehicles([]); setVehiclesError(true); setLoading(false); }
           return;
         }
         const { data, error } = await client.from("vehicles").select("*").in("status", ["active", "sold"]).order("created_at", { ascending: false });
         if (cancelled) return;
         if (error) {
           console.warn("[v0] Firebase vehicle feed unavailable", error.message);
+          markFeedSettled();
           setVehicles([]); setVehiclesError(true); setLoading(false);
           return;
         }
@@ -466,7 +485,7 @@ function HomeContent() {
     onValue(vehiclesRef, handleValue, handleError);
     return () => off(vehiclesRef, "value", handleValue);
   });
-  return () => { cancelled = true; handles.forEach((unsubscribe) => unsubscribe()); };
+  return () => { cancelled = true; window.clearTimeout(feedTimeoutId); handles.forEach((unsubscribe) => unsubscribe()); };
   }, [vehiclesRetryKey, firebaseActorId]);
 
   const loadLikes = useCallback(async () => {
