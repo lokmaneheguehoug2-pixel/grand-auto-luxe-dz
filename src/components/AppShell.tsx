@@ -9,33 +9,18 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { SubscriptionReminderModal } from "@/components/SubscriptionReminderModal";
 import { CustomerServiceFooter } from "@/components/CustomerServiceFooter";
 import { GrandouAssistant } from "@/components/GrandouAssistant";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { ref, onValue, off } from "firebase/database";
 import { realtimeDb } from "@/lib/firebase";
-
-function checkAdminSync(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const stored = localStorage.getItem("gal:admin:bypass");
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      return parsed?.isAdmin === true;
-    }
-  } catch {
-    /* ignore */
-  }
-  return false;
-}
 
 export function AppShell() {
   const auth = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
-  const isAdminStable = useMemo(() => {
-    if (auth?.isAdmin) return true;
-    return checkAdminSync();
-  }, [auth?.isAdmin]);
+  // Admin status comes only from the authenticated profile in the database.
+  // A client-persisted "isAdmin" flag would let anyone escalate to admin.
+  const isAdminStable = auth?.isAdmin === true;
 
   const user = auth?.user ?? null;
   const profile = auth?.profile ?? null;
@@ -140,7 +125,7 @@ export function AppShell() {
 
       {!isAuthPage && <CustomerServiceFooter />}
 
-      {user && access === "locked" && !isAdminStable && !isAuthPage && !["/paywall", "/checkout", "/post", "/post-reel"].includes(pathname) && <PaywallGate />}
+      {user && access === "locked" && !isAdminStable && !isAuthPage && !["/paywall", "/checkout", "/plans", "/post", "/post-reel", "/reels", "/auth"].includes(pathname) && <PaywallGate />}
       {!isAuthPage && <CompareTray />}
       {!isAuthPage && <GrandouAssistant />}
       <SubscriptionReminderModal shouldShow={showReminder} />

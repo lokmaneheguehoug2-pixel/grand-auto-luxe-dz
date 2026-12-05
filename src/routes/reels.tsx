@@ -173,9 +173,12 @@ function ReelsPage() {
       )}
 
       {!loading && reels.length > 0 && (
-        <div className="mx-auto h-screen w-full max-w-[520px] overflow-y-scroll snap-y snap-mandatory scrollbar-none overscroll-y-contain">
-          {reels.map((r) => (
-            <ReelCard key={r.id} reel={r} currentUserId={viewerId} isAdmin={isAdmin} onRefresh={() => setRetryKey((key) => key + 1)} />
+        <div
+          id="reels-scroll-container"
+          className="mx-auto h-[calc(100vh-3.5rem)] w-full max-w-[520px] overflow-y-scroll snap-y snap-mandatory scrollbar-none overscroll-y-contain"
+        >
+          {reels.map((r, index) => (
+            <ReelCard key={r.id} reel={r} currentUserId={viewerId} isAdmin={isAdmin} index={index} total={reels.length} onRefresh={() => setRetryKey((key) => key + 1)} />
           ))}
         </div>
       )}
@@ -183,7 +186,7 @@ function ReelsPage() {
   );
 }
 
-function ReelCard({ reel, currentUserId, isAdmin, onRefresh }: { reel: Reel; currentUserId?: string; isAdmin: boolean; onRefresh: () => void }) {
+function ReelCard({ reel, currentUserId, isAdmin, index, total, onRefresh }: { reel: Reel; currentUserId?: string; isAdmin: boolean; index: number; total: number; onRefresh: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -368,10 +371,10 @@ function ReelCard({ reel, currentUserId, isAdmin, onRefresh }: { reel: Reel; cur
     <>
       <div
         ref={containerRef}
-        className="h-screen w-full snap-start relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-black"
+        className="snap-start h-full w-full flex items-center justify-center px-2 py-2"
       >
         <div
-          className="relative h-full w-full bg-black flex items-center justify-center"
+          className="relative h-full w-full max-w-[480px] overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10"
           onClick={togglePlay}
         >
           {videoFailed ? (
@@ -400,53 +403,70 @@ function ReelCard({ reel, currentUserId, isAdmin, onRefresh }: { reel: Reel; cur
             </div>
           )}
 
-          <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent pointer-events-none">
-            <div className="flex items-center gap-2 mb-2">
-              <div className="h-8 w-8 rounded-full gold-gradient grid place-items-center">
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 rounded-full bg-black/50 px-2.5 py-0.5 text-[11px] font-medium text-white/80 backdrop-blur-sm pointer-events-none">
+            {index + 1} / {total}
+          </div>
+
+          <div className="absolute bottom-0 left-0 right-0 p-4 pb-6 bg-gradient-to-t from-black/90 via-black/40 to-transparent pointer-events-none">
+            <div className="flex items-center gap-2.5 mb-2">
+              <div className="h-9 w-9 rounded-full gold-gradient grid place-items-center ring-2 ring-gold/40">
                 <span className="text-xs font-bold text-gold-foreground">
                   {(reel.author?.first_name || reel.authorPhone)?.[0]?.toUpperCase() || "?"}
                 </span>
               </div>
-              <div className="text-sm font-medium text-white">
-                {reel.author?.first_name} {reel.author?.last_name}
+              <div>
+                <div className="text-sm font-semibold text-white leading-tight">
+                  {reel.author?.first_name || "مستخدم"} {reel.author?.last_name || ""}
+                </div>
+                {reel.authorPhone && <div className="text-[10px] text-white/60">{reel.authorPhone}</div>}
               </div>
+              {reel.vehicleId && (
+                <Link
+                  to={`/vehicle/$id`}
+                  params={{ id: reel.vehicleId }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="ms-auto rounded-full border border-gold/50 bg-gold/15 px-3 py-1 text-[11px] font-medium text-gold backdrop-blur-sm"
+                >
+                  عرض السيارة
+                </Link>
+              )}
             </div>
             {reel.caption && (
-              <p className="text-sm text-white/80 line-clamp-2">{reel.caption}</p>
+              <p className="text-sm leading-relaxed text-white/90 line-clamp-2" dir="auto">{reel.caption}</p>
             )}
           </div>
 
-          <div className="absolute right-3 bottom-20 flex flex-col items-center gap-5 z-10">
-            <button onClick={(e) => { e.stopPropagation(); handleLike(); }} className="flex flex-col items-center gap-1">
-              <Heart className={`h-7 w-7 transition-transform ${liked ? "text-red-500 fill-red-500 scale-110" : "text-white"}`} />
-              <span className="text-xs text-white font-medium">{likes}</span>
+          <div className="absolute left-3 bottom-24 flex flex-col items-center gap-4 z-10">
+            <button onClick={(e) => { e.stopPropagation(); handleLike(); }} className="flex flex-col items-center gap-0.5 transition-transform active:scale-90" aria-label="Like">
+              <Heart className={`h-7 w-7 drop-shadow-lg transition-all ${liked ? "text-red-500 fill-red-500 scale-110" : "text-white"}`} />
+              <span className="text-[11px] text-white font-medium drop-shadow">{likes}</span>
             </button>
-            <div className="flex flex-col items-center gap-1">
-              <Eye className="h-6 w-6 text-white/80" />
-              <span className="text-xs text-white/80 font-medium">{views}</span>
+            <div className="flex flex-col items-center gap-0.5" aria-label="Views">
+              <Eye className="h-6 w-6 text-white/85 drop-shadow" />
+              <span className="text-[11px] text-white/85 font-medium drop-shadow">{views}</span>
             </div>
             <AnalyzeWithGrandouButton listing={reel.caption || "منشور سيارة من GRAND Auto Luxe"} className="border-white/40 text-white" />
             <ShareButton title={reel.caption || "Reel من GRAND Auto Luxe"} path={`/reels#${reel.id}`} className="flex-col text-white" />
             {reel.vehicleId && (
-              <Link to={`/vehicle/$id`} params={{ id: reel.vehicleId }} onClick={(e) => e.stopPropagation()}>
-                <ExternalLink className="h-6 w-6 text-gold hover:text-gold/80" />
+              <Link to={`/vehicle/$id`} params={{ id: reel.vehicleId }} onClick={(e) => e.stopPropagation()} aria-label="Open vehicle">
+                <ExternalLink className="h-6 w-6 text-gold hover:text-gold/80 drop-shadow" />
               </Link>
             )}
             {!isOwner && (
-              <button onClick={(e) => { e.stopPropagation(); setShowReportDialog(true); }} className="flex flex-col items-center gap-1">
-                <Flag className="h-6 w-6 text-white/70 hover:text-red-500 transition-colors" />
-                <span className="text-xs text-white/70">تبليغ</span>
+              <button onClick={(e) => { e.stopPropagation(); setShowReportDialog(true); }} className="flex flex-col items-center gap-0.5" aria-label="Report">
+                <Flag className="h-6 w-6 text-white/70 hover:text-red-500 transition-colors drop-shadow" />
+                <span className="text-[11px] text-white/70">تبليغ</span>
               </button>
             )}
             {canEdit && (
               <>
-                <button onClick={(e) => { e.stopPropagation(); setShowEditDialog(true); }} className="flex flex-col items-center gap-1">
-                  <Pencil className="h-6 w-6 text-gold hover:text-gold/80" />
-                  <span className="text-xs text-gold">تعديل</span>
+                <button onClick={(e) => { e.stopPropagation(); setShowEditDialog(true); }} className="flex flex-col items-center gap-0.5" aria-label="Edit reel">
+                  <Pencil className="h-6 w-6 text-gold hover:text-gold/80 drop-shadow" />
+                  <span className="text-[11px] text-gold">تعديل</span>
                 </button>
-                <button onClick={(e) => { e.stopPropagation(); setShowDeleteDialog(true); }} className="flex flex-col items-center gap-1">
-                  <Trash2 className="h-6 w-6 text-red-500 hover:text-red-400" />
-                  <span className="text-xs text-red-500">حذف</span>
+                <button onClick={(e) => { e.stopPropagation(); setShowDeleteDialog(true); }} className="flex flex-col items-center gap-0.5" aria-label="Delete reel">
+                  <Trash2 className="h-6 w-6 text-red-500 hover:text-red-400 drop-shadow" />
+                  <span className="text-[11px] text-red-500">حذف</span>
                 </button>
               </>
             )}
