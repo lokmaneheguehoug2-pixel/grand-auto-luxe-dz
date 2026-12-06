@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatDZD } from "@/lib/format";
+import { normalizeVehicleImages } from "@/lib/firebase-data";
 import { MoveVertical as MoreVertical, CreditCard as Edit3, Trash2, CircleCheck as CheckCircle2, RotateCcw, MapPin, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useState, useEffect } from "react";
@@ -69,7 +70,7 @@ function MyListingsPage() {
             model: v.model,
             year: v.year,
             wilaya: v.wilaya,
-            images: v.images || [],
+            images: normalizeVehicleImages(v.images, v.photos, v.image_urls, v.image, v.image_url, v.thumbnail_url),
             price_type: v.price_type,
             fixed_price: v.fixed_price,
             starting_price: v.starting_price,
@@ -209,7 +210,7 @@ function OwnerCard({
   onDelete: () => void;
   onTogglePinned: () => void;
 }) {
-  const coverUrl = v.images?.[0] || "/my-logo.png.PNG";
+  const coverUrl = normalizeVehicleImages(v)[0] || "/my-logo.png.PNG";
   const price = v.price_type === "fixed" ? v.fixed_price : v.current_highest_bid ?? v.starting_price;
   const sold = v.status === "sold";
   const pending = v.status === "pending";
@@ -226,6 +227,12 @@ function OwnerCard({
           alt={`${v.brand} ${v.model}`}
           className="h-full w-full object-cover"
           loading="lazy"
+          onError={(event) => {
+            const image = event.currentTarget;
+            if (image.dataset.fallbackApplied === "true") return;
+            image.dataset.fallbackApplied = "true";
+            image.src = "/my-logo.png.PNG";
+          }}
         />
         {sold && <SoldOverlay />}
         {v.pinned && (

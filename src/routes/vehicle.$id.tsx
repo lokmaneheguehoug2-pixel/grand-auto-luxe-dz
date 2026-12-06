@@ -616,21 +616,27 @@ function VehicleDetail() {
       {/* Gallery */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6">
         {gallery.length > 0 ? (
-          <Carousel className="w-full">
+          <>
+          <Carousel className="w-full" opts={{ loop: gallery.length > 1 }}>
             <CarouselContent>
               {gallery.map((url, i) => (
                 <CarouselItem key={`${url}-${i}`}>
-                  <img
-                    src={url}
-                    alt={`${v.brand} ${v.model} ${i + 1}`}
-                    className="w-full aspect-[4/3] object-cover rounded-xl"
-                    onError={(event) => {
-                      const image = event.currentTarget;
-                      if (image.dataset.fallbackApplied === "true") return;
-                      image.dataset.fallbackApplied = "true";
-                      image.src = fallbackImage;
-                    }}
-                  />
+                  <div className="relative">
+                    <img
+                      src={url}
+                      alt={`${v.brand} ${v.model} — صورة ${i + 1} من ${gallery.length}`}
+                      className="w-full aspect-[4/3] object-cover rounded-xl"
+                      onError={(event) => {
+                        const image = event.currentTarget;
+                        if (image.dataset.fallbackApplied === "true") return;
+                        image.dataset.fallbackApplied = "true";
+                        image.src = fallbackImage;
+                      }}
+                    />
+                    <div className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] text-white">
+                      {i + 1} / {gallery.length}
+                    </div>
+                  </div>
                 </CarouselItem>
               ))}
             </CarouselContent>
@@ -641,6 +647,38 @@ function VehicleDetail() {
               </>
             )}
           </Carousel>
+          {gallery.length > 1 && (
+            <div className="mt-2 grid grid-cols-5 gap-1.5 sm:gap-2">
+              {gallery.map((url, i) => (
+                <button
+                  key={`thumb-${url}-${i}`}
+                  type="button"
+                  onClick={(event) => {
+                    const carousel = (event.currentTarget as HTMLElement).closest("[data-carousel-root]") as HTMLElement | null;
+                    if (carousel) {
+                      carousel.querySelectorAll<HTMLElement>("[data-carousel-item]")[i]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+                    }
+                  }}
+                  className="overflow-hidden rounded-md border border-transparent hover:border-gold/60 focus:border-gold transition"
+                  aria-label={`صورة ${i + 1}`}
+                >
+                  <img
+                    src={url}
+                    alt=""
+                    className="aspect-square w-full object-cover"
+                    loading="lazy"
+                    onError={(event) => {
+                      const image = event.currentTarget;
+                      if (image.dataset.fallbackApplied === "true") return;
+                      image.dataset.fallbackApplied = "true";
+                      image.src = fallbackImage;
+                    }}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+          </>
         ) : (
           <div className="w-full aspect-[4/3] bg-charcoal rounded-xl grid place-items-center">
             <img src="/my-logo.png.PNG" alt="No image" className="h-24 w-24 opacity-30" />

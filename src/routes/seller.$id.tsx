@@ -17,7 +17,7 @@ import { getFirebaseActorId, realtimeDb } from "@/lib/firebase";
 import { ref, get, set, remove, onValue, off, push } from "firebase/database";
 import { uploadImageToCloudinary } from "@/lib/cloudinary";
 import { ChatDialog } from "@/components/ChatDialog";
-import { getFirebaseStore } from "@/lib/firebase-data";
+import { getFirebaseStore, normalizeVehicleImages } from "@/lib/firebase-data";
 import { isActivePaidSubscription, isVerifiedShowroom } from "@/lib/listing-interactions";
 import { getDemoValue, demoKeys } from "@/lib/demo-state";
 
@@ -895,7 +895,7 @@ function ProfileVehicleCard({ v, isOwner, onDelete, onMarkSold }: {
   onDelete: (id: string) => void;
   onMarkSold: (id: string) => void;
 }) {
-  const cover = v.photos?.[0] || v.images?.[0];
+  const cover = normalizeVehicleImages(v)[0];
   const price = v.price_type === "fixed" ? v.fixed_price : (v.current_highest_bid ?? v.starting_price);
   return (
     <div className="group relative rounded-lg overflow-hidden bg-charcoal border border-gold/10 hover:border-gold/30 transition">

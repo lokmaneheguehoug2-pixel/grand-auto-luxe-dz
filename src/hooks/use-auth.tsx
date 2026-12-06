@@ -19,7 +19,7 @@ export type UserProfile = {
   phone: string;
   first_name: string;
   last_name: string;
-  subscription_status: "trial" | "active" | "pending" | "locked";
+  subscription_status: "trial" | "active" | "pending" | "locked" | "expired";
   subscription_tier: SubscriptionTier;
   subscription_until: string | null;
   trial_started_at: string;
@@ -304,6 +304,10 @@ export function useAuth() {
       } else {
         access = "locked";
       }
+    } else if (profile.subscription_status === "expired") {
+      // Expired accounts stay signed in and can browse; paid features stay
+      // gated. "expired" is treated like a lapsed trial, not a banned account.
+      access = "locked";
     }
   }
 
