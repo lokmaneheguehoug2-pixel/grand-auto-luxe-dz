@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { ref, onValue, off, get } from "firebase/database";
-import { realtimeDb } from "@/lib/firebase";
+import { useMemo, useState } from "react";
+import { useMessages } from "@/hooks/use-messages";
 import { useAuth } from "@/hooks/use-auth";
 import { ChatDialog } from "@/components/ChatDialog";
 import { PremiumPaywallModal } from "@/components/PremiumPaywallModal";
@@ -13,21 +12,11 @@ export const Route = createFileRoute("/messages")({
   component: MessagesPage,
 });
 
-type Message = {
-  id: string;
-  vehicleId: string;
-  senderId: string;
-  recipientId: string;
-  body: string;
-  createdAt: string;
-  readAt: string | null;
-};
-
 type Thread = {
   vehicleId: string;
   otherId: string;
   lastBody: string;
-  lastAt: string;
+  lastAt: string | number;
   unread: number;
   vehicleTitle?: string;
   otherName?: string;
@@ -39,97 +28,31 @@ function MessagesPage() {
   const loading = auth?.loading ?? true;
   const access = auth?.access ?? "locked";
 
-  const [threads, setThreads] = useState<Thread[]>([]);
   const [active, setActive] = useState<{ vehicleId: string; sellerId: string; title: string } | null>(null);
   const [showPaywall, setShowPaywall] = useState(false);
   const [messageFilter, setMessageFilter] = useState<"inbox" | "sent">("inbox");
-
-  useEffect(() => {
-    if (!user) return;
-
-    const messagesRef = ref(realtimeDb, "messages");
-
-    const handleMessages = async (snapshot: { val: () => Record<string, Message> | null }) => {
-      const data = snapshot.val();
-      if (!data) {
-        setThreads([]);
-        return;
-      }
-
-      const allMessages = Object.values(data) as Message[];
-
-      // Filter messages involving current user
-      const myMessages = allMessages.filter(
-        (m) => m.senderId === user.id || m.recipientId === user.id
-      );
-
-      // Group by (vehicleId, otherId) — track direction
-      const map = new Map<string, Thread & { isSent: boolean }>();
-
-      for (const m of myMessages) {
-        const otherId = m.senderId === user.id ? m.recipientId : m.senderId;
-        const key = `${m.vehicleId}|${otherId}`;
-        const isUnread = !m.readAt && m.recipientId === user.id;
-        const isSent = m.senderId === user.id;
-
-        const existing = map.get(key);
-        if (!existing) {
-          map.set(key, {
-            vehicleId: m.vehicleId,
-            otherId,
-            lastBody: m.body,
-            lastAt: m.createdAt,
-            unread: isUnread ? 1 : 0,
-            isSent,
-          });
-        } else {
-          if (new Date(m.createdAt) > new Date(existing.lastAt)) {
-            existing.lastBody = m.body;
-            existing.lastAt = m.createdAt;
-            existing.isSent = isSent;
-          }
-          if (isUnread) {
-            existing.unread += 1;
-          }
+  const { messages, loading: messagesLoading, error: messagesError } = useMessages(user?.uid);
+  const threads = useMemo(() => {
+    if (!user) return [];
+    const map = new Map<string, Thread & { isSent: boolean }>();
+    for (const m of messages) {
+      const otherId = m.senderId === user.id ? m.recipientId : m.senderId;
+      const key = `${m.vehicleId}|${otherId}`;
+      const existing = map.get(key);
+      const isUnread = !m.readAt && m.recipientId === user.id;
+      if (!existing) {
+        map.set(key, { vehicleId: m.vehicleId, otherId, lastBody: m.body, lastAt: m.createdAt, unread: isUnread ? 1 : 0, isSent: m.senderId === user.id, vehicleTitle: "إعلان سيارة", otherName: otherId });
+      } else {
+        if (new Date(m.createdAt).getTime() > new Date(existing.lastAt).getTime()) {
+          existing.lastBody = m.body;
+          existing.lastAt = m.createdAt;
+          existing.isSent = m.senderId === user.id;
         }
+        if (isUnread) existing.unread += 1;
       }
-
-      const arr = Array.from(map.values());
-
-      // Fetch vehicle titles and user names
-      const enriched = await Promise.all(
-        arr.map(async (t) => {
-          let vehicleTitle = "Vehicle";
-          let otherName = "User";
-
-          try {
-            const vehicleSnap = await get(ref(realtimeDb, `vehicles/${t.vehicleId}`));
-            if (vehicleSnap.exists()) {
-              const v = vehicleSnap.val();
-              vehicleTitle = `${v.brand} ${v.model} · ${v.year}`;
-            }
-          } catch {}
-
-          try {
-            const userSnap = await get(ref(realtimeDb, `users/${t.otherId}`));
-            if (userSnap.exists()) {
-              const u = userSnap.val();
-              otherName = `${u.first_name || ""} ${u.last_name || ""}`.trim() || t.otherId;
-            }
-          } catch {}
-
-          return { ...t, vehicleTitle, otherName };
-        })
-      );
-
-      // Sort by last message time
-      enriched.sort((a, b) => new Date(b.lastAt).getTime() - new Date(a.lastAt).getTime());
-      setThreads(enriched);
-    };
-
-    onValue(messagesRef, handleMessages);
-    return () => off(messagesRef);
-  }, [user]);
+    }
+    return Array.from(map.values()).sort((a, b) => new Date(b.lastAt).getTime() - new Date(a.lastAt).getTime());
+  }, [messages, user]);
 
   if (loading) return <div className="py-20 text-center text-muted-foreground">Loading…</div>;
   if (!user) {
@@ -142,7 +65,7 @@ function MessagesPage() {
     );
   }
 
-  if (access === "locked") {
+  if (access !== "active" && access !== "trial") {
     return (
       <div className="max-w-md mx-auto px-6 py-24 text-center">
         <Lock className="h-10 w-10 mx-auto mb-3 text-gold" />
@@ -189,7 +112,11 @@ function MessagesPage() {
         </button>
       </div>
 
-      {filteredThreads.length === 0 ? (
+      {messagesError ? (
+        <p role="alert" className="py-8 text-center text-destructive">تعذر تحميل الرسائل. تحقق من قواعد Firebase وحاول مجددًا.</p>
+      ) : messagesLoading ? (
+        <p className="py-8 text-center text-muted-foreground">جارٍ تحميل الرسائل…</p>
+      ) : filteredThreads.length === 0 ? (
         <div className="text-center py-20 premium-card gold-border rounded-2xl">
           <MessageCircle className="h-10 w-10 mx-auto mb-3 text-gold/60" />
           <p className="text-muted-foreground text-sm">

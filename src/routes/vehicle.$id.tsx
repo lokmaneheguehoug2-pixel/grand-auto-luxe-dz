@@ -541,9 +541,9 @@ function VehicleDetail() {
 
   const handleRelist = async () => {
     try {
-      await set(ref(realtimeDb, `vehicles/${v.id}/status`), "active");
-      toast.success("Vehicle re-listed");
-      setV((prev) => prev ? { ...prev, status: "active" } : prev);
+      await set(ref(realtimeDb, `vehicles/${v.id}/status`), "pending");
+      toast.success("Listing submitted for review");
+      setV((prev) => prev ? { ...prev, status: "pending" } : prev);
     } catch (err) {
       toast.error("Failed to re-list vehicle");
     }

@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState, useRef, useCallback } from "react";
-import { push, set, ref as dbRef } from "firebase/database";
+import { push, set, serverTimestamp, ref as dbRef } from "firebase/database";
 import { realtimeDb } from "@/lib/firebase";
 import { uploadImagesToCloudinary, uploadVideoToCloudinary } from "@/lib/cloudinary";
 import { useAuth } from "@/hooks/use-auth";
@@ -90,7 +90,7 @@ function PostPage() {
     );
   }
 
-  if (access === "locked") {
+  if (access !== "active" && access !== "trial") {
     return (
       <div className="max-w-md mx-auto px-6 py-24 text-center">
         <h2 className="font-display text-2xl mb-2 gold-text">Premium Required</h2>
@@ -167,7 +167,7 @@ function PostPage() {
         current_highest_bid: null,
         auction_ends_at,
         status: "pending",
-        created_at: new Date().toISOString(),
+        created_at: serverTimestamp(),
       });
 
       toast.success("تم استلام إعلانك · بانتظار مراجعة الإدارة");

@@ -119,22 +119,10 @@ function MyListingsPage() {
 
   const markActive = async (id: string) => {
     try {
-      await set(ref(realtimeDb, `vehicles/${id}/status`), "active");
-      toast.success("Re-listed");
+      await set(ref(realtimeDb, `vehicles/${id}/status`), "pending");
+      toast.success("Listing submitted for review");
     } catch (e: any) {
       toast.error(e.message ?? "Failed to update listing");
-    }
-  };
-
-  const togglePinned = async (listing: Listing) => {
-    if (listing.pinned) {
-      try {
-        await set(ref(realtimeDb, `vehicles/${listing.id}/pinned`), false);
-        await set(ref(realtimeDb, `vehicles/${listing.id}/pinStatus`), "cancelled");
-        toast.success("تم إلغاء تثبيت الإعلان");
-      } catch (e: any) {
-        toast.error(e.message ?? "Failed to update pin status");
-      }
     }
   };
 
@@ -184,7 +172,6 @@ function MyListingsPage() {
               onSold={() => markSold(v.id)}
               onActivate={() => markActive(v.id)}
               onDelete={() => removeListing(v.id)}
-              onTogglePinned={() => togglePinned(v)}
             />
           ))}
         </div>
@@ -198,13 +185,11 @@ function OwnerCard({
   onSold,
   onActivate,
   onDelete,
-  onTogglePinned,
 }: {
   v: Listing;
   onSold: () => void;
   onActivate: () => void;
   onDelete: () => void;
-  onTogglePinned: () => void;
 }) {
   const coverUrl = v.images?.[0] || "/my-logo.png.PNG";
   const price = v.price_type === "fixed" ? v.fixed_price : v.current_highest_bid ?? v.starting_price;
@@ -263,17 +248,7 @@ function OwnerCard({
                 <CheckCircle2 className="h-4 w-4 mr-2 text-gold" /> Mark as Sold
               </DropdownMenuItem>
             ) : null}
-            {v.pinned ? (
-              <DropdownMenuItem onClick={onTogglePinned}>
-                <MapPin className="h-4 w-4 mr-2 text-gold" /> إلغاء التثبيت
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem asChild>
-                <Link to="/checkout" state={{ pinListingId: v.id, pinDays: 1 } as any}>
-                  <MapPin className="h-4 w-4 mr-2 text-gold" /> تثبيت الإعلان · 500 دج/اليوم
-                </Link>
-              </DropdownMenuItem>
-            )}
+            <DropdownMenuItem disabled>تثبيت الإعلانات متوقف مؤقتًا</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onDelete} className="text-destructive focus:text-destructive">
               <Trash2 className="h-4 w-4 mr-2" /> Delete

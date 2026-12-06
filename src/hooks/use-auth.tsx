@@ -49,7 +49,7 @@ function parseProfile(uid: string, value: Record<string, unknown>): UserProfile 
     last_name: typeof value.last_name === "string" ? value.last_name : "",
     subscription_status: value.subscription_status === "active" || value.subscription_status === "pending" || value.subscription_status === "trial" ? value.subscription_status : "locked",
     subscription_tier: value.subscription_tier === "basic" || value.subscription_tier === "pro" || value.subscription_tier === "dealer" ? value.subscription_tier : null,
-    subscription_until: typeof value.subscription_until === "string" ? value.subscription_until : null,
+    subscription_until: typeof value.subscription_expires_at === "number" && Number.isFinite(value.subscription_expires_at) ? new Date(value.subscription_expires_at).toISOString() : null,
     trial_started_at: dateString(value.trial_started_at),
     is_banned: value.is_banned === true,
     role: uid === ADMIN_UID ? "admin" : "user",

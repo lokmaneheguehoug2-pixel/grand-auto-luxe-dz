@@ -39,7 +39,7 @@ function UnifiedInboxPage() {
     );
   }
 
-  if (access === "locked") {
+  if (access !== "active" && access !== "trial") {
     return (
       <div className="max-w-md mx-auto px-6 py-24 text-center">
         <Lock className="h-10 w-10 mx-auto mb-3 text-gold" />
@@ -71,7 +71,7 @@ function UnifiedInboxPage() {
         <div>
           <h1 className="font-display text-3xl gold-text">صندوق موحد</h1>
           <p className="text-xs text-muted-foreground uppercase tracking-widest">
-            Messages & Story interactions · live
+            رسائل الإعلانات · تفاعلات القصص متوقفة مؤقتًا
           </p>
         </div>
       </div>

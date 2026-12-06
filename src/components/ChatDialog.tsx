@@ -3,7 +3,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { realtimeDb } from "@/lib/firebase";
-import { ref, push, set, onValue, off, get } from "firebase/database";
+import { ref, push, set, serverTimestamp } from "firebase/database";
+import { useMessages } from "@/hooks/use-messages";
 import { useAuth } from "@/hooks/use-auth";
 import { MessageCircle, Send, Loader as Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -14,16 +15,6 @@ const QUICK_TEMPLATES = [
   "هل يمكن المعاينة؟",
   "أرسل لي مزيد من الصور من فضلك.",
 ];
-
-type Msg = {
-  id: string;
-  body: string;
-  senderId: string;
-  recipientId: string;
-  vehicleId: string;
-  createdAt: string;
-  readAt: string | null;
-};
 
 export function ChatDialog({
   vehicleId,
@@ -49,7 +40,7 @@ export function ChatDialog({
   const auth = useAuth();
   const user = auth?.user;
   const [open, setOpen] = useState(autoOpen);
-  const [messages, setMessages] = useState<Msg[]>([]);
+  const { messages: allMessages, loading: messagesLoading, error: messagesError } = useMessages(open ? user?.uid : undefined);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -58,40 +49,19 @@ export function ChatDialog({
 
   const otherId = recipientId || sellerId;
 
+  const messages = allMessages
+    .filter((m) => m.vehicleId === vehicleId && ((m.senderId === user?.id && m.recipientId === otherId) || (m.senderId === otherId && m.recipientId === user?.id)))
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
   useEffect(() => {
-    if (!open || !user || !otherId) return;
-
-    const messagesRef = ref(realtimeDb, "messages");
-
-    const handleMessages = (snapshot: { val: () => Record<string, Msg> | null }) => {
-      const data = snapshot.val();
-      if (!data) {
-        setMessages([]);
-        return;
+    if (!open || !user || !realtimeDb) return;
+    const database = realtimeDb;
+    for (const message of allMessages) {
+      if (message.vehicleId === vehicleId && message.senderId === otherId && message.recipientId === user.id && !message.readAt) {
+        void set(ref(database, `messages/${message.id}/readAt`), serverTimestamp()).catch(() => toast.error("تعذر تحديث حالة قراءة الرسالة"));
       }
-
-      const allMessages = Object.values(data) as Msg[];
-      const chatMessages = allMessages
-        .filter((m) => m.vehicleId === vehicleId)
-        .filter((m) =>
-          (m.senderId === user.id && m.recipientId === otherId) ||
-          (m.senderId === otherId && m.recipientId === user.id)
-        )
-        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-
-      setMessages(chatMessages);
-
-      chatMessages.forEach(async (m) => {
-        if (m.recipientId === user.id && !m.readAt) {
-          await set(ref(realtimeDb, `messages/${m.id}/readAt`), new Date().toISOString());
-        }
-      });
-    };
-
-    onValue(messagesRef, handleMessages);
-
-    return () => off(messagesRef);
-  }, [open, user, vehicleId, otherId]);
+    }
+  }, [allMessages, open, user, otherId, vehicleId]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -99,7 +69,9 @@ export function ChatDialog({
 
   const send = async (text?: string) => {
     const value = (text ?? body).trim();
-    if (!value || !user || !otherId) return;
+    if (!value || !user || !otherId || !realtimeDb || sending) return;
+    if (value.length > 2000) { toast.error("الرسالة طويلة جدًا"); return; }
+    if (auth.access !== "active" && auth.access !== "trial") { toast.error("يجب تفعيل الاشتراك لإرسال الرسائل"); return; }
     setSending(true);
     try {
       const msgRef = push(ref(realtimeDb, "messages"));
@@ -111,18 +83,7 @@ export function ChatDialog({
         senderId: user.id,
         recipientId: otherId,
         body: value,
-        createdAt: new Date().toISOString(),
-        readAt: null,
-      });
-
-      const notifRef = push(ref(realtimeDb, `users/${otherId}/notifications`));
-      await set(notifRef, {
-        id: notifRef.key,
-        title: "رسالة جديدة",
-        body: value.slice(0, 140),
-        vehicleId,
-        createdAt: new Date().toISOString(),
-        read: false,
+        createdAt: serverTimestamp(),
       });
 
       setBody("");
@@ -158,8 +119,12 @@ export function ChatDialog({
         </DialogHeader>
 
         <div ref={scrollRef} className="px-5 py-4 h-80 overflow-y-auto space-y-2 bg-charcoal/30">
-          {messages.length === 0 && (
-            <div className="text-center text-xs text-muted-foreground py-8">
+          {messagesError ? (
+            <div role="alert" className="text-center text-sm text-destructive py-8">تعذر تحميل المحادثة.</div>
+          ) : messagesLoading ? (
+            <div className="text-center text-sm text-muted-foreground py-8">جارٍ تحميل المحادثة…</div>
+          ) : messages.length === 0 && (
+            <div className="text-center text-sm text-muted-foreground py-8">
               Start the conversation with the seller.
             </div>
           )}
@@ -198,14 +163,17 @@ export function ChatDialog({
             <Input
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && send()}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) void send(); }}
+              maxLength={2000}
+              aria-label="Message"
               placeholder="Type a message…"
               className="bg-charcoal border-gold/30"
             />
             <Button
               variant="gold"
               size="icon"
-              disabled={sending || !body.trim()}
+              aria-label="Send message"
+              disabled={sending || !body.trim() || messagesError}
               onClick={() => send()}
             >
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

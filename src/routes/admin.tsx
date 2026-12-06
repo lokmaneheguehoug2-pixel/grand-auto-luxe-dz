@@ -342,12 +342,16 @@ function UsersManagementTab() {
   const grantSubscription = async (user: FirebaseUser, planId: string) => {
     setActivating(true);
     try {
+      if (!realtimeDb) throw new Error("Firebase unavailable");
       const plan = ACTIVATION_PLANS.find((p) => p.id === planId);
       if (!plan) { toast.error("Invalid plan"); return; }
       const until = new Date(Date.now() + plan.days * 24 * 60 * 60 * 1000).toISOString();
-      await set(ref(realtimeDb, `users/${user.id}/subscription_status`), "active");
-      await set(ref(realtimeDb, `users/${user.id}/subscription_until`), until);
-      await set(ref(realtimeDb, `users/${user.id}/subscription_tier`), plan.tier);
+      await update(ref(realtimeDb, `users/${user.id}`), {
+        subscription_status: "active",
+        subscription_until: until,
+        subscription_expires_at: Date.parse(until),
+        subscription_tier: plan.tier,
+      });
       setUsers(users.map((u) => u.phone === user.phone ? { ...u, subscription_status: "active", subscription_until: until, subscription_tier: plan.tier } : u));
       toast.success(`${plan.label} activated for ${plan.days} days`);
       setActivateUser(null);
@@ -371,15 +375,19 @@ function UsersManagementTab() {
   const toggleSubscription = async (user: FirebaseUser) => {
     setRevoking(user.phone);
     try {
+      if (!realtimeDb) throw new Error("Firebase unavailable");
       if (user.subscription_status === "active") {
         await set(ref(realtimeDb, `users/${user.id}/subscription_status`), "expired");
         setUsers(users.map((u) => u.phone === user.phone ? { ...u, subscription_status: "expired" } : u));
         toast.success("Subscription revoked");
       } else {
         const until = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-        await set(ref(realtimeDb, `users/${user.id}/subscription_status`), "active");
-        await set(ref(realtimeDb, `users/${user.id}/subscription_until`), until);
-        await set(ref(realtimeDb, `users/${user.id}/subscription_start_date`), new Date().toISOString());
+        await update(ref(realtimeDb, `users/${user.id}`), {
+          subscription_status: "active",
+          subscription_until: until,
+          subscription_expires_at: Date.parse(until),
+          subscription_start_date: new Date().toISOString(),
+        });
         setUsers(users.map((u) => u.phone === user.phone ? { ...u, subscription_status: "active", subscription_until: until, subscription_start_date: new Date().toISOString() } : u));
         toast.success("Subscription enabled for 30 days");
       }

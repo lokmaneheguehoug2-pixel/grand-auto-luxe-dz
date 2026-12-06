@@ -170,37 +170,9 @@ export function StoriesStrip() {
     }
   }, [user]);
 
-  const handleReply = useCallback(async (story: Story, text: string) => {
-    if (!realtimeDb || !story?.id || !user || !text.trim()) return;
-    try {
-      const msgRef = push(ref(realtimeDb, "messages"));
-      await set(msgRef, {
-        id: msgRef.key,
-        vehicleId: story.vehicleId || "",
-        senderId: user.id,
-        recipientId: story.authorId,
-        body: text.trim(),
-        createdAt: new Date().toISOString(),
-        readAt: null,
-      });
-
-      const notifRef = push(ref(realtimeDb, `users/${story.authorPhone}/notifications`));
-      await set(notifRef, {
-        id: notifRef.key,
-        title: "New story reply",
-        body: text.trim().slice(0, 140),
-        type: "story_reply",
-        storyId: story.id,
-        vehicleId: story.vehicleId || "",
-        createdAt: new Date().toISOString(),
-        read: false,
-      });
-
-      toast.success("Reply sent");
-    } catch (err) {
-      toast.error("Failed to send reply");
-    }
-  }, [user]);
+  const handleReply = useCallback(async (_story: Story, _text: string) => {
+    toast.error("الرد على القصص متوقف مؤقتًا حتى تأمينه.");
+  }, []);
 
   if (stories.length === 0 && !user) return null;
 

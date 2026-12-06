@@ -8,9 +8,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { SubscriptionReminderModal } from "@/components/SubscriptionReminderModal";
 import { CustomerServiceFooter } from "@/components/CustomerServiceFooter";
 import { GrandouAssistant } from "@/components/GrandouAssistant";
-import { useEffect, useState } from "react";
-import { ref, onValue, off } from "firebase/database";
-import { realtimeDb } from "@/lib/firebase";
+import { useMessages } from "@/hooks/use-messages";
 
 export function AppShell() {
   const auth = useAuth();
@@ -26,7 +24,8 @@ export function AppShell() {
   const hoursLeft = auth?.hoursLeft ?? 0;
 
   const isAuthPage = pathname === "/auth";
-  const unreadMsgs = useUnreadMessages(user?.uid);
+  const { messages } = useMessages(user?.uid);
+  const unreadMsgs = messages.filter((message) => message.recipientId === user?.uid && !message.readAt).length;
 
   const showReminder = !!user && access !== "active" && !isAdminStable && !isAuthPage && !["/paywall", "/checkout", "/plans", "/post", "/post-reel"].includes(pathname);
 
@@ -146,37 +145,4 @@ function NavButton({ icon: Icon, label, to, params, active, accent }: {
       <span className={`text-[9px] leading-none ${active ? "text-gold font-medium" : "text-muted-foreground"}`}>{label}</span>
     </Link>
   );
-}
-
-function useUnreadMessages(userId?: string) {
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    if (!userId || !realtimeDb) {
-      setCount(0);
-      return;
-    }
-
-    const messagesRef = ref(realtimeDb, "messages");
-
-    const handleSnapshot = (snapshot: { val: () => Record<string, { recipientId: string; readAt: string | null }> | null }) => {
-      const data = snapshot.val();
-      if (!data) {
-        setCount(0);
-        return;
-      }
-
-      const messages = Object.values(data);
-      const unread = messages.filter(
-        (m) => m.recipientId === userId && m.readAt === null
-      );
-      setCount(unread.length);
-    };
-
-    onValue(messagesRef, handleSnapshot);
-
-    return () => off(messagesRef);
-  }, [userId]);
-
-  return count;
 }
