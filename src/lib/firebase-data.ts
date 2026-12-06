@@ -158,33 +158,29 @@ export async function fetchPlatformSettings(): Promise<Record<string, unknown> |
 export function normalizeVehicleImages(...values: unknown[]): string[] {
   const urls = new Set<string>();
   const visited = new WeakSet<object>();
-  const visit = (value: unknown) => {
+  const imageKeys = new Set(["images", "photos", "image_urls", "imageUrls", "photo_urls", "photoUrls", "image", "photo", "url", "secure_url", "secureUrl", "downloadURL", "downloadUrl", "src", "image_url", "imageUrl", "photo_url", "photoUrl", "download_url", "thumbnail", "thumbnail_url", "thumbnailUrl", "path"]);
+  const visit = (value: unknown, inMedia = false): void => {
     if (typeof value === "string") {
-      value.split(/[\n,|]+/).forEach((item) => {
-        const url = item.trim();
-        if (/^(https?:|data:image\/|blob:)\S+$/i.test(url)) urls.add(url);
-      });
+      const text = value.trim();
+      if (!text) return;
+      if (text.startsWith("[") || text.startsWith("{")) {
+        try { visit(JSON.parse(text), inMedia); return; } catch { /* Not JSON. */ }
+      }
+      if (/^data:image\//i.test(text)) { urls.add(text); return; }
+      for (const part of text.split(/\n+|\|+|,\s*(?=https?:\/\/|blob:)/i)) {
+        const url = part.trim();
+        if (/^(https?:\/\/|blob:)\S+$/i.test(url)) urls.add(url);
+      }
       return;
     }
     if (!value || typeof value !== "object" || visited.has(value)) return;
     visited.add(value);
-    if (Array.isArray(value)) {
-      value.forEach(visit);
-      return;
+    if (Array.isArray(value)) { value.forEach((item) => visit(item, true)); return; }
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      if (imageKeys.has(key)) visit(child, true);
+      else if (inMedia) visit(child, true);
     }
-    const record = value as Record<string, unknown>;
-    ["images", "photos", "image_urls", "image", "url", "secure_url", "downloadURL", "src", "image_url", "imageUrl", "photo_url", "photoUrl", "download_url", "path"].forEach((key) => {
-      try {
-        visit(record[key]);
-      } catch {
-        return;
-      }
-    });
   };
-  try {
-    values.forEach(visit);
-  } catch {
-    return [];
-  }
+  values.forEach((value) => visit(value));
   return [...urls];
 }

@@ -315,7 +315,6 @@ function UsersManagementTab() {
             if (u.subscription_until && u.subscription_status === "active") {
               const daysLeft = Math.ceil((new Date(u.subscription_until).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
               if (daysLeft <= 0) {
-                set(ref(realtimeDb, `users/${u.phone}/subscription_status`), "expired");
                 return { ...u, subscription_status: "expired" as const };
               }
             }
@@ -875,11 +874,11 @@ function ReportsTab() {
   }, []);
 
   const resolveReport = async (report: Report) => {
-    try { await update(ref(realtimeDb, `reports/${report.id}/status`), "resolved"); setReports(reports.map((r) => r.id === report.id ? { ...r, status: "resolved" } : r)); toast.success("Report resolved"); } catch { toast.error("Failed to resolve"); }
+    try { await set(ref(realtimeDb, `reports/${report.id}/status`), "resolved"); setReports(reports.map((r) => r.id === report.id ? { ...r, status: "resolved" } : r)); toast.success("Report resolved"); } catch { toast.error("Failed to resolve"); }
   };
 
   const dismissReport = async (report: Report) => {
-    try { await update(ref(realtimeDb, `reports/${report.id}/status`), "dismissed"); setReports(reports.map((r) => r.id === report.id ? { ...r, status: "dismissed" } : r)); toast.success("Report dismissed"); } catch { toast.error("Failed to dismiss"); }
+    try { await set(ref(realtimeDb, `reports/${report.id}/status`), "dismissed"); setReports(reports.map((r) => r.id === report.id ? { ...r, status: "dismissed" } : r)); toast.success("Report dismissed"); } catch { toast.error("Failed to dismiss"); }
   };
 
   const deleteReport = async (report: Report) => {

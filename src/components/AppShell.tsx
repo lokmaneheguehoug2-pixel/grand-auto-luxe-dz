@@ -3,7 +3,6 @@ import { Toaster } from "@/components/ui/sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { CarFront as Home, Search, Plus, Film, User as User2, Shield, MessageSquare, LogOut } from "lucide-react";
-import { PaywallGate } from "@/components/PaywallGate";
 import { CompareTray } from "@/components/CompareTray";
 import { NotificationBell } from "@/components/NotificationBell";
 import { SubscriptionReminderModal } from "@/components/SubscriptionReminderModal";
@@ -123,7 +122,6 @@ export function AppShell() {
 
       {!isAuthPage && <CustomerServiceFooter />}
 
-      {user && access === "locked" && !isAdminStable && !isAuthPage && !["/paywall", "/checkout", "/post", "/post-reel"].includes(pathname) && <PaywallGate />}
       {!isAuthPage && <CompareTray />}
       {!isAuthPage && !["/plans", "/checkout", "/post", "/post-reel"].includes(pathname) && <GrandouAssistant />}
       <SubscriptionReminderModal shouldShow={showReminder} />

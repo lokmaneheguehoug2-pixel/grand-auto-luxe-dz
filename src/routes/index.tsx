@@ -36,6 +36,8 @@ type Vehicle = {
   id: string;
   brand: string;
   model: string;
+  title?: string;
+  description?: string;
   year: number;
   mileage: number;
   fuel_type: string;
@@ -101,8 +103,8 @@ function seededShuffle<T>(arr: T[], seed: string): T[] {
     hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
   }
   for (let i = copy.length - 1; i > 0; i--) {
-    hash = (hash * 9301 + 49297) % 233280;
-    const j = Math.floor((hash / 233280) * (i + 1));
+    hash = ((hash * 9301 + 49297) >>> 0);
+    const j = hash % (i + 1);
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
@@ -281,7 +283,7 @@ function HomeContent() {
           if (!value || typeof value !== "object") return;
           if (Array.isArray(value)) { value.forEach((item, index) => collectRows(item, String(index))); return; }
           const record = value as Record<string, unknown>;
-          const looksLikeVehicle = ["brand", "model", "make", "price", "fixed_price", "photos", "images", "image_urls", "image"].some((key) => key in record);
+          const looksLikeVehicle = ["brand", "model", "make", "title", "price", "fixed_price", "photos", "images", "image_urls", "image", "imageUrl"].some((key) => key in record);
           if (looksLikeVehicle) rows.push({ ...record, id: record.id ?? fallbackId });
           else Object.entries(record).forEach(([id, child]) => collectRows(child, id));
         };
@@ -291,12 +293,14 @@ function HomeContent() {
           .map((raw) => {
             const v = raw as Record<string, unknown>;
             const id = String(v.id);
-            const images = normalizeVehicleImages(v.images, v.photos, v.image_urls, v.image, v.image_url, v.thumbnail_url);
+            const images = normalizeVehicleImages(v);
             const videoUrl = typeof v.video_url === "string" && v.video_url.length > 0 ? v.video_url : null;
             return {
               id,
               brand: typeof v.brand === "string" ? v.brand : typeof v.make === "string" ? v.make : "Unknown",
               model: typeof v.model === "string" ? v.model : typeof v.name === "string" ? v.name : "Vehicle",
+              title: typeof v.title === "string" ? v.title : undefined,
+              description: typeof v.description === "string" ? v.description : undefined,
               year: Number.isFinite(Number(v.year)) ? Number(v.year) : 0,
               mileage: Number.isFinite(Number(v.mileage)) ? Number(v.mileage) : 0,
               fuel_type: typeof v.fuel_type === "string" ? v.fuel_type : "Unknown",
@@ -372,9 +376,9 @@ function HomeContent() {
         .catch((error) => {
           console.warn("[v0] Firebase sign-in failed", error);
           if (cancelled) return;
-          setVehicles([]);
-          setVehiclesError(true);
-          setLoading(false);
+          void loadRestVehicles().then((loaded) => {
+            if (!loaded && !cancelled) { setVehiclesError(true); setLoading(false); }
+          });
         });
       return () => { cancelled = true; };
     }
@@ -592,7 +596,7 @@ function HomeContent() {
       const transmission = typeof v.transmission === "string" ? v.transmission : "";
       const wilaya = typeof v.wilaya === "string" ? v.wilaya : "";
       const query = typeof filters.q === "string" ? filters.q.trim().toLowerCase() : "";
-      if (query && !`${brand} ${model}`.toLowerCase().includes(query)) return false;
+      if (query && !`${v.title ?? ""} ${brand} ${model} ${v.description ?? ""}`.toLowerCase().includes(query)) return false;
       if (filters.brand !== "all" && brand !== filters.brand) return false;
       if (filters.fuel !== "all" && fuel !== filters.fuel) return false;
       if (filters.trans !== "all" && transmission !== filters.trans) return false;
@@ -975,7 +979,7 @@ function VehicleCard({ vehicle: v, allVehicles, likeInfo, isFavorite, viewCount,
       </div>
 
       <div className="p-2.5 sm:p-3">
-        <Link to="/vehicle/$id" params={{ id: v.id }} onClick={onView} className="mb-1 block truncate text-xs font-medium sm:text-sm">{v.brand} {v.model} ({v.year})</Link>
+        <Link to="/vehicle/$id" params={{ id: v.id }} onClick={onView} className="mb-1 block text-xs font-medium sm:text-sm">{v.title || `${v.brand} ${v.model}${v.year ? ` (${v.year})` : ""}`}</Link>
         <div className="mb-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground sm:text-xs"><MapPin className="h-3 w-3 shrink-0" />{v.wilaya}</div>
         <div className="mb-1.5"><DealBadge vehicle={v} allVehicles={allVehicles} /></div>
         {hasPriceDrop ? (

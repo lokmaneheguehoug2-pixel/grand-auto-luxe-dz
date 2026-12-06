@@ -38,6 +38,7 @@ type Vehicle = {
   id: string;
   brand: string;
   model: string;
+  title?: string;
   year: number;
   mileage: number;
   fuel_type: string;
@@ -348,7 +349,7 @@ function VehicleDetail() {
           brand: data.brand || "Unknown", model: data.model || "", year: data.year || 0,
           mileage: data.mileage ?? 0, fuel_type: data.fuel_type || "N/A", transmission: data.transmission || "N/A",
           wilaya: data.wilaya || "N/A", phone: data.phone || "", sellerPhone: data.seller_phone || data.sellerPhone || "",
-          sellerId: data.seller_id || data.sellerId || "", images: normalizeVehicleImages(data.images, data.photos, data.image_urls, data.image, data.image_url, data.thumbnail_url),
+          sellerId: data.seller_id || data.sellerId || "", images: normalizeVehicleImages(data),
           video_url: data.video_url || null, fixed_price: data.fixed_price ?? null, starting_price: data.starting_price ?? null,
           current_highest_bid: data.current_highest_bid ?? null, current_highest_bidder: data.current_highest_bidder ?? null,
           auction_ends_at: data.auction_ends_at ?? null, status: data.status || "active",
@@ -394,7 +395,7 @@ function VehicleDetail() {
             phone: data.phone || "",
             sellerPhone: data.sellerPhone || "",
             sellerId: data.sellerId || "",
-            images: normalizeVehicleImages(data.images, data.photos, data.image_urls, data.image, data.image_url, data.thumbnail_url),
+            images: normalizeVehicleImages(data),
             video_url: data.video_url || null,
             fixed_price: data.fixed_price ?? null,
             starting_price: data.starting_price ?? null,
@@ -563,7 +564,7 @@ function VehicleDetail() {
                   <img
                     src={url}
                     alt={`${v.brand} ${v.model} ${i + 1}`}
-                    className="w-full aspect-[4/3] object-cover rounded-xl"
+                    className="w-full aspect-[4/3] object-contain rounded-xl bg-charcoal"
                     onError={(event) => {
                       const image = event.currentTarget;
                       if (image.dataset.fallbackApplied === "true") return;
@@ -592,7 +593,7 @@ function VehicleDetail() {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6">
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
-            <h1 className="font-display text-2xl sm:text-3xl">{v.brand} {v.model}</h1>
+            <h1 className="font-display text-2xl sm:text-3xl">{v.title || `${v.brand} ${v.model}`}</h1>
             <div className="text-sm text-muted-foreground mt-1">{v.year} · {v.wilaya}</div>
           </div>
           <div className="text-right">
