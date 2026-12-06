@@ -125,6 +125,17 @@ function CheckoutPage() {
     }
   };
 
+  const paymentVerificationConfigured = false;
+  if (!paymentVerificationConfigured) {
+    return (
+      <div className="max-w-md mx-auto px-6 py-24 text-center">
+        <h1 className="font-display text-2xl mb-3">الدفع غير متاح مؤقتًا</h1>
+        <p className="text-muted-foreground">يرجى عدم إرسال أي دفعة حتى يتم تفعيل التحقق الآمن من المدفوعات.</p>
+        <Button asChild variant="gold" className="mt-6"><Link to="/">العودة للرئيسية</Link></Button>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-10">
       <div className="flex items-center gap-3 mb-6">

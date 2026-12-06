@@ -1,0 +1,52 @@
+{
+  "rules": {
+    ".read": "auth != null && auth.uid === 'lokmanechaouki' && auth.token.firebase.sign_in_provider !== 'anonymous'",
+    ".write": "auth != null && auth.uid === 'lokmanechaouki' && auth.token.firebase.sign_in_provider !== 'anonymous'",
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
+        ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous' && !data.exists() && newData.exists() && newData.child('id').val() === $uid && newData.child('role').val() === 'user' && newData.child('is_banned').val() === false && newData.child('subscription_status').val() === 'trial' && newData.child('trial_started_at').val() === now && newData.child('created_at').val() === now && !newData.child('subscription_tier').exists() && !newData.child('subscription_until').exists()",
+        ".validate": "auth.uid === 'lokmanechaouki' || newData.hasChildren(['id', 'first_name', 'last_name', 'phone', 'role', 'is_banned', 'subscription_status', 'trial_started_at', 'created_at'])",
+        "id": { ".validate": "newData.val() === $uid" },
+        "first_name": { ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous' && data.parent().child('is_banned').val() !== true", ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+        "last_name": { ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous' && data.parent().child('is_banned').val() !== true", ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+        "phone": { ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous' && data.parent().child('is_banned').val() !== true", ".validate": "newData.isString() && newData.val().length <= 30" },
+        "role": { ".validate": "auth.uid === 'lokmanechaouki' || newData.val() === 'user'" },
+        "is_banned": { ".validate": "newData.isBoolean()" },
+        "subscription_status": { ".validate": "newData.isString()" },
+        "trial_started_at": { ".validate": "auth.uid === 'lokmanechaouki' || newData.isNumber()" },
+        "created_at": { ".validate": "auth.uid === 'lokmanechaouki' || newData.isNumber()" },
+        "$other": { ".validate": "auth.uid === 'lokmanechaouki'" }
+      }
+    },
+    "publicProfiles": {
+      ".read": true,
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous' && root.child('users').child($uid).child('is_banned').val() === false",
+        ".validate": "newData.hasChildren(['first_name', 'last_name', 'phone'])",
+        "first_name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+        "last_name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+        "phone": { ".validate": "newData.isString() && newData.val().length <= 30" },
+        "bio": { ".validate": "newData.isString() && newData.val().length <= 1000" },
+        "showroom_name": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "avatar_url": { ".validate": "newData.isString() && newData.val().length <= 2048" },
+        "avatar_updated_at": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "$other": { ".validate": false }
+      }
+    },
+    "vehicles": { ".read": true },
+    "reels": { ".read": true },
+    "stories": { ".read": true },
+    "site_settings": { ".read": true },
+    "subscription_plans": { ".read": true },
+    "vehicleLikes": {
+      ".read": true,
+      "$vehicleId": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous' && root.child('users').child($uid).child('is_banned').val() === false",
+          ".validate": "newData.val() === true"
+        }
+      }
+    }
+  }
+}

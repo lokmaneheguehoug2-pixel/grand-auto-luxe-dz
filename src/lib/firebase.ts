@@ -1,5 +1,5 @@
 import { initializeApp, type FirebaseApp } from "firebase/app";
-import { getAuth, signInAnonymously, type Auth } from "firebase/auth";
+import { getAuth } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
 import { getStorage, type FirebaseStorage } from "firebase/storage";
 import { getDatabase, type Database } from "firebase/database";
@@ -59,30 +59,9 @@ export const db = safeInit(() => getFirestore(getApp()));
 export const realtimeDb = safeInit(() => getDatabase(getApp()));
 export const storage = safeInit(() => getStorage(getApp()));
 
-let anonymousSignIn: Promise<string> | null = null;
 export async function getFirebaseActorId(): Promise<string> {
   if (!auth) throw new Error("Firebase Authentication is unavailable");
-  if (auth.currentUser?.uid) return auth.currentUser.uid;
-  anonymousSignIn ??= signInAnonymously(auth)
-    .then((credential) => credential.user.uid)
-    .catch((error) => {
-      anonymousSignIn = null;
-      throw error;
-    });
-  return anonymousSignIn;
-}
-
-export const ADMIN_PHONES = ["0781606765", "781606765"];
-
-export function normalizePhone(raw: unknown): string {
-  if (!raw) return "";
-  let digits = String(raw ?? "").replace(/\s|-/g, "");
-  if (digits.startsWith("+213")) digits = "0" + digits.slice(4);
-  else if (digits.startsWith("213")) digits = "0" + digits.slice(3);
-  else if (!digits.startsWith("0")) digits = "0" + digits;
-  return digits;
-}
-
-export function phoneToEmail(phone: string): string {
-  return `${normalizePhone(phone).replace(/[^0-9]/g, "")}@grandauto.dz`;
+  await auth.authStateReady();
+  if (!auth.currentUser || auth.currentUser.isAnonymous) throw new Error("Please sign in to continue");
+  return auth.currentUser.uid;
 }

@@ -71,7 +71,7 @@ function EditListing() {
   if (!user) return <div className="py-24 text-center text-muted-foreground">Sign in required.</div>;
   if (!vehicle) return <div className="py-24 text-center text-muted-foreground">Not found.</div>;
 
-  const isOwner = vehicle.sellerId === user.id || vehicle.seller_id === user.id || vehicle.sellerPhone === user.phone;
+  const isOwner = vehicle.sellerId === user.uid || vehicle.seller_id === user.uid;
   if (!isOwner && !isAdmin) {
     return (
       <div className="py-24 text-center text-muted-foreground">

@@ -81,11 +81,8 @@ function MyListingsPage() {
             created_at: v.created_at,
           }))
           .filter((v) => {
-            // Check if sellerId or sellerPhone matches user
             const vehicleData = data[v.id];
-            return vehicleData.sellerId === user.id ||
-                   vehicleData.sellerPhone === user.phone ||
-                   vehicleData.seller_id === user.id;
+            return vehicleData.sellerId === user.uid || vehicleData.seller_id === user.uid;
           })
           .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
         setListings(myListings);

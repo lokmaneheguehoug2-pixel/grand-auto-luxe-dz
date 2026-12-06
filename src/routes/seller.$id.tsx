@@ -89,7 +89,7 @@ const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 function SellerProfile() {
   const { id } = Route.useParams();
   const { user, profile: me, access, isAdmin } = useAuth();
-  const isOwnProfile = user?.id === id || user?.phone === id;
+  const isOwnProfile = !!user && user.uid === id;
 
   const [profile, setProfile] = useState<SellerProfileData | null>(null);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -117,36 +117,8 @@ function SellerProfile() {
       setLoading(true);
       try {
 
-        // Strategy 1: direct lookup at users/{id}
-        let profileSnap = await get(ref(realtimeDb, `users/${id}`));
-
-        // Strategy 2: strip admin- prefix
-        if (!profileSnap.exists() && id.startsWith("admin-")) {
-          const phonePart = id.replace("admin-", "");
-          profileSnap = await get(ref(realtimeDb, `users/${phonePart}`));
-        }
-
-        // Strategy 3: search vehicles for matching sellerId/sellerPhone to recover phone
-        let recoveredPhone: string | null = null;
-        if (!profileSnap.exists()) {
-          const vehiclesSnap = await get(ref(realtimeDb, "vehicles"));
-          if (vehiclesSnap.exists()) {
-            const allV = vehiclesSnap.val() as Record<string, { sellerId?: unknown; sellerPhone?: unknown }>;
-            const match = Object.values(allV).find(
-              (vehicle) => vehicle.sellerId === id || vehicle.sellerPhone === id,
-            );
-            if (typeof match?.sellerPhone === "string") {
-              recoveredPhone = match.sellerPhone;
-              profileSnap = await get(ref(realtimeDb, `users/${match.sellerPhone}`));
-
-            }
-          }
-        }
-
-        // Determine the effective phone key for content queries
-        const phoneKey = profileSnap.exists()
-          ? (profileSnap.val().phone || id)
-          : (recoveredPhone || (id.startsWith("admin-") ? id.replace("admin-", "") : id));
+        const profileSnap = await get(ref(realtimeDb, `publicProfiles/${id}`));
+        const phoneKey = id;
 
         // Load vehicles, reels, stories regardless of whether profile exists
         const vehiclesSnap = await get(ref(realtimeDb, "vehicles"));
@@ -190,7 +162,7 @@ function SellerProfile() {
           const data = profileSnap.val();
           setProfile({
             id,
-            phone: phoneKey,
+            phone: data.phone || "",
             first_name: data.first_name || "",
             last_name: data.last_name || "",
             showroom_name: data.showroom_name,
@@ -242,13 +214,6 @@ function SellerProfile() {
     ? Math.ceil((new Date(profile.subscription_until).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
     : null;
 
-  useEffect(() => {
-    if (isOwnProfile && profile?.subscription_status === "active" && daysUntilExpiry !== null && daysUntilExpiry <= 0) {
-      set(ref(realtimeDb, `users/${profile.phone}/subscription_status`), "expired");
-      setProfile(prev => prev ? { ...prev, subscription_status: "expired" } : null);
-    }
-  }, [isOwnProfile, profile, daysUntilExpiry]);
-
   const name = profile
     ? (profile.showroom_name || `${profile.first_name ?? ""} ${profile.last_name ?? ""}`.trim() || "Seller")
     : "Seller";
@@ -264,26 +229,30 @@ function SellerProfile() {
   const saveProfile = async () => {
     setSavingProfile(true);
     try {
-      const phoneKey = profile?.phone || id;
+      if (!user || user.uid !== id || !realtimeDb) throw new Error("Not authorized");
+      const phoneKey = user.uid;
       if (editBio !== (profile?.bio || "")) {
-        await set(ref(realtimeDb, `users/${phoneKey}/bio`), editBio.trim() || null);
+        await set(ref(realtimeDb, `publicProfiles/${phoneKey}/bio`), editBio.trim() || null);
       }
       if (editFirstName !== (profile?.first_name || "")) {
         await set(ref(realtimeDb, `users/${phoneKey}/first_name`), editFirstName.trim());
+        await set(ref(realtimeDb, `publicProfiles/${phoneKey}/first_name`), editFirstName.trim());
       }
       if (editLastName !== (profile?.last_name || "")) {
         await set(ref(realtimeDb, `users/${phoneKey}/last_name`), editLastName.trim());
+        await set(ref(realtimeDb, `publicProfiles/${phoneKey}/last_name`), editLastName.trim());
       }
-      if (editPhone.trim() && editPhone !== (profile?.phone || phoneKey)) {
+      if (editPhone.trim() && editPhone !== (profile?.phone || "")) {
         await set(ref(realtimeDb, `users/${phoneKey}/phone`), editPhone.trim());
+        await set(ref(realtimeDb, `publicProfiles/${phoneKey}/phone`), editPhone.trim());
       }
       if (profile?.is_showroom && editShowroomName !== (profile?.showroom_name || "")) {
-        await set(ref(realtimeDb, `users/${phoneKey}/showroom_name`), editShowroomName.trim() || null);
+        await set(ref(realtimeDb, `publicProfiles/${phoneKey}/showroom_name`), editShowroomName.trim() || null);
       }
       if (editAvatar && canChangeAvatar()) {
         const avatarUrl = await uploadImageToCloudinary(editAvatar);
-        await set(ref(realtimeDb, `users/${phoneKey}/avatar_url`), avatarUrl);
-        await set(ref(realtimeDb, `users/${phoneKey}/avatar_updated_at`), new Date().toISOString());
+        await set(ref(realtimeDb, `publicProfiles/${phoneKey}/avatar_url`), avatarUrl);
+        await set(ref(realtimeDb, `publicProfiles/${phoneKey}/avatar_updated_at`), new Date().toISOString());
       }
       setProfile(prev => prev ? {
         ...prev,
@@ -545,7 +514,7 @@ function SellerProfile() {
             {!isOwnProfile && (
               <div className="mt-5">
                 <ChatDialog
-                  recipientId={profile.phone}
+                  recipientId={id}
                   recipientPhone={profile.phone}
                   vehicleId=""
                   vehicleTitle={`Profile: ${name}`}

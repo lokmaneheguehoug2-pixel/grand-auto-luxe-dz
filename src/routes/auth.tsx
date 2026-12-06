@@ -23,16 +23,19 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     signin: "تسجيل الدخول",
     signup: "إنشاء حساب",
     phone: "رقم الهاتف",
+    email: "البريد الإلكتروني",
     password: "كلمة السر",
     firstName: "الاسم",
     lastName: "اللقب",
-    invalid: "رقم الهاتف أو كلمة السر غير صحيحة.",
-    alreadyRegistered: "هذا الرقم مسجل بحساب آخر.",
+    invalid: "البريد الإلكتروني أو كلمة السر غير صحيحة.",
+    alreadyRegistered: "تعذر إنشاء الحساب. تحقق من البيانات أو جرّب تسجيل الدخول.",
+    profileFailed: "تم إنشاء حساب الدخول، لكن تعذر إعداد الملف. تواصل مع الإدارة قبل المتابعة.",
     startTrial: "ابدأ تجربة مجانية 3 أيام",
     trialNote: "باستمرارك، توافق على الشروط. التجربة صالحة 72 ساعة.",
     welcome: "مرحباً بعودتك.",
     welcomeNew: "مرحباً بك في GRAND Auto Luxe. بدأت تجربتك المجانية.",
-    adminAccess: "تم منح صلاحيات المدير."
+    adminAccess: "تم منح صلاحيات المدير.",
+    legacyNotice: "الحسابات القديمة تتطلب التحقق من الملكية لاستعادة بياناتها؛ لا يُربط الحساب برقم الهاتف تلقائيًا."
   },
   en: {
     title: "Enter the premium Algerian auto market.",
@@ -41,16 +44,19 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     signin: "Sign In",
     signup: "Create Account",
     phone: "Phone Number",
+    email: "Email address",
     password: "Password",
     firstName: "First Name",
     lastName: "Last Name",
-    invalid: "Invalid phone number or password.",
-    alreadyRegistered: "This phone number is already registered.",
+    invalid: "Invalid email address or password.",
+    alreadyRegistered: "Unable to create account. Check your details or try signing in.",
+    profileFailed: "Your sign-in account was created, but its profile could not be set up. Contact the administrator before continuing.",
     startTrial: "Start 3-Day Free Trial",
     trialNote: "By signing up you agree to our terms. Trial valid for 72 hours.",
     welcome: "Welcome back.",
     welcomeNew: "Welcome to GRAND Auto Luxe. Your 3-day free trial has started.",
-    adminAccess: "Admin access granted."
+    adminAccess: "Admin access granted.",
+    legacyNotice: "Existing accounts require ownership verification to recover their data; phone numbers are not linked automatically."
   },
   fr: {
     title: "Accédez au marché automobile algérien premium.",
@@ -59,16 +65,19 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     signin: "Connexion",
     signup: "Créer un compte",
     phone: "Numéro de téléphone",
+    email: "Adresse e-mail",
     password: "Mot de passe",
     firstName: "Prénom",
     lastName: "Nom",
-    invalid: "Numéro ou mot de passe invalide.",
-    alreadyRegistered: "Ce numéro est déjà enregistré.",
+    invalid: "Adresse e-mail ou mot de passe invalide.",
+    alreadyRegistered: "Impossible de créer le compte. Vérifiez vos informations ou connectez-vous.",
+    profileFailed: "Votre compte a été créé, mais son profil n’a pas pu être configuré. Contactez l’administrateur avant de continuer.",
     startTrial: "Commencer l'essai gratuit de 3 jours",
     trialNote: "En vous inscrivant, vous acceptez les termes. Essai valable 72h.",
     welcome: "Bienvenue.",
     welcomeNew: "Bienvenue sur GRAND Auto Luxe. Votre essai gratuit de 3 jours a commencé.",
-    adminAccess: "Accès administrateur accordé."
+    adminAccess: "Accès administrateur accordé.",
+    legacyNotice: "Les anciens comptes nécessitent une vérification de propriété ; les numéros de téléphone ne sont pas liés automatiquement."
   }
 };
 
@@ -116,6 +125,7 @@ function AuthPage() {
             <TabsContent value="signin"><SignIn t={t} /></TabsContent>
             <TabsContent value="signup"><SignUp t={t} /></TabsContent>
           </Tabs>
+          <p className="mt-5 text-sm text-muted-foreground">{t.legacyNotice}</p>
         </div>
       </div>
     </div>
@@ -125,7 +135,7 @@ function AuthPage() {
 function SignIn({ t }: { t: Record<string, string> }) {
   const navigate = useNavigate();
   const { signIn } = useAuth();
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -136,7 +146,7 @@ function SignIn({ t }: { t: Record<string, string> }) {
     setErr(null);
 
     try {
-      const result = await signIn(phone, password);
+      const result = await signIn(email, password);
 
       if (result.isAdmin) {
         toast.success(t.adminAccess);
@@ -150,7 +160,7 @@ function SignIn({ t }: { t: Record<string, string> }) {
       if (msg.includes("user-not-found") || msg.includes("wrong-password") || msg.includes("invalid-credential")) {
         setErr(t.invalid);
       } else {
-        setErr(msg || t.invalid);
+        setErr(t.invalid);
       }
     } finally {
       setLoading(false);
@@ -160,18 +170,22 @@ function SignIn({ t }: { t: Record<string, string> }) {
   return (
     <form onSubmit={submit} className="space-y-4">
       <div>
-        <Label className="text-xs uppercase tracking-widest text-muted-foreground">{t.phone}</Label>
+        <Label htmlFor="signin-email" className="text-xs uppercase tracking-widest text-muted-foreground">{t.email}</Label>
         <Input
+          id="signin-email"
+          type="email"
+          autoComplete="email"
           className="mt-1.5 bg-charcoal border-border"
-          placeholder="+213 555 000 000"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           required
         />
       </div>
       <div>
-        <Label className="text-xs uppercase tracking-widest text-muted-foreground">{t.password}</Label>
+        <Label htmlFor="signin-password" className="text-xs uppercase tracking-widest text-muted-foreground">{t.password}</Label>
         <Input
+          id="signin-password"
+          autoComplete="current-password"
           type="password"
           className="mt-1.5 bg-charcoal border-border"
           value={password}
@@ -190,7 +204,7 @@ function SignIn({ t }: { t: Record<string, string> }) {
 function SignUp({ t }: { t: Record<string, string> }) {
   const navigate = useNavigate();
   const { signUp } = useAuth();
-  const [f, setF] = useState({ first_name: "", last_name: "", phone: "", password: "" });
+  const [f, setF] = useState({ first_name: "", last_name: "", phone: "", email: "", password: "" });
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -200,16 +214,18 @@ function SignUp({ t }: { t: Record<string, string> }) {
     setErr(null);
 
     try {
-      await signUp(f.phone, f.password, { first_name: f.first_name, last_name: f.last_name });
+      await signUp(f.email, f.password, { first_name: f.first_name, last_name: f.last_name, phone: f.phone });
 
       toast.success(t.welcomeNew);
       navigate({ to: "/" });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : "";
-      if (msg.includes("email-already-in-use") || msg.includes("already")) {
+      if (msg.includes("profile-setup-failed")) {
+        setErr(t.profileFailed);
+      } else if (msg.includes("email-already-in-use") || msg.includes("already")) {
         setErr(t.alreadyRegistered);
       } else {
-        setErr(msg || t.invalid);
+        setErr(t.invalid);
       }
     } finally {
       setLoading(false);
@@ -245,8 +261,19 @@ function SignUp({ t }: { t: Record<string, string> }) {
           onChange={(e) => setF({ ...f, phone: e.target.value })}
         />
       </Field>
+      <Field label={t.email}>
+        <Input
+          type="email"
+          autoComplete="email"
+          className="bg-charcoal border-border"
+          required
+          value={f.email}
+          onChange={(e) => setF({ ...f, email: e.target.value })}
+        />
+      </Field>
       <Field label={t.password}>
         <Input
+          autoComplete="new-password"
           type="password"
           className="bg-charcoal border-border"
           required
@@ -266,10 +293,10 @@ function SignUp({ t }: { t: Record<string, string> }) {
 
 function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div>
-      <Label className="text-xs uppercase tracking-widest text-muted-foreground">{label}</Label>
-      <div className="mt-1.5">{children}</div>
-    </div>
+    <label className="flex flex-col gap-1.5">
+      <span className="text-xs uppercase tracking-widest text-muted-foreground">{label}</span>
+      {children}
+    </label>
   );
 }
 

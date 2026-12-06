@@ -55,7 +55,7 @@ function MyAppointmentsPage() {
       if (data) {
         const allAppts = Object.values(data);
         // Filter to seller's appointments
-        const sellerAppts = allAppts.filter((a) => a.seller_id === user.id || a.seller_phone === user.phone);
+        const sellerAppts = allAppts.filter((a) => a.seller_id === user.uid);
         // Sort by date descending
         const sorted = sellerAppts.sort((a, b) =>
           new Date(b.created_at).getTime() - new Date(a.created_at).getTime()

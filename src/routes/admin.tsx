@@ -16,7 +16,6 @@ import { realtimeDb } from "@/lib/firebase";
 import { SocialImageGenerator } from "@/components/SocialImageGenerator";
 import { SocialAutomationPanel } from "@/components/SocialAutomationPanel";
 import { getFirebaseStore } from "@/lib/firebase-data";
-import { demoKeys, getDemoValue, setDemoValue } from "@/lib/demo-state";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: "Admin · GRAND Auto Luxe" }] }),
@@ -37,7 +36,6 @@ type FirebaseUser = {
   is_banned: boolean;
   role: "admin" | "user";
   created_at: string;
-  password?: string;
 };
 
 type FirebaseVehicle = {
@@ -290,8 +288,6 @@ function UsersManagementTab() {
   const [users, setUsers] = useState<FirebaseUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchPhone, setSearchPhone] = useState("");
-  const [editingPassword, setEditingPassword] = useState<FirebaseUser | null>(null);
-  const [newPassword, setNewPassword] = useState("");
   const [editingUser, setEditingUser] = useState<FirebaseUser | null>(null);
   const [editFirstName, setEditFirstName] = useState("");
   const [editLastName, setEditLastName] = useState("");
@@ -300,8 +296,6 @@ function UsersManagementTab() {
   const [activateUser, setActivateUser] = useState<FirebaseUser | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<string>("individual-monthly");
   const [activating, setActivating] = useState(false);
-  const [credentialsUser, setCredentialsUser] = useState<FirebaseUser | null>(null);
-  const [showPassword, setShowPassword] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
 
   useEffect(() => {
@@ -310,7 +304,7 @@ function UsersManagementTab() {
       try {
         const data = snapshot.val();
         if (data) {
-          const usersList = Object.values(data);
+          const usersList = Object.entries(data).map(([id, user]) => ({ ...user, id }));
           const withExpiry = usersList.map((u) => {
             if (u.subscription_until && u.subscription_status === "active") {
               const daysLeft = Math.ceil((new Date(u.subscription_until).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
@@ -339,7 +333,7 @@ function UsersManagementTab() {
 
   const toggleBan = async (user: FirebaseUser, ban: boolean) => {
     try {
-      await set(ref(realtimeDb, `users/${user.phone}/is_banned`), ban);
+      await set(ref(realtimeDb, `users/${user.id}/is_banned`), ban);
       setUsers(users.map((u) => u.phone === user.phone ? { ...u, is_banned: ban } : u));
       toast.success(ban ? "User banned" : "User unbanned");
     } catch (err) { toast.error("Failed to update user"); }
@@ -351,9 +345,9 @@ function UsersManagementTab() {
       const plan = ACTIVATION_PLANS.find((p) => p.id === planId);
       if (!plan) { toast.error("Invalid plan"); return; }
       const until = new Date(Date.now() + plan.days * 24 * 60 * 60 * 1000).toISOString();
-      await set(ref(realtimeDb, `users/${user.phone}/subscription_status`), "active");
-      await set(ref(realtimeDb, `users/${user.phone}/subscription_until`), until);
-      await set(ref(realtimeDb, `users/${user.phone}/subscription_tier`), plan.tier);
+      await set(ref(realtimeDb, `users/${user.id}/subscription_status`), "active");
+      await set(ref(realtimeDb, `users/${user.id}/subscription_until`), until);
+      await set(ref(realtimeDb, `users/${user.id}/subscription_tier`), plan.tier);
       setUsers(users.map((u) => u.phone === user.phone ? { ...u, subscription_status: "active", subscription_until: until, subscription_tier: plan.tier } : u));
       toast.success(`${plan.label} activated for ${plan.days} days`);
       setActivateUser(null);
@@ -365,37 +359,27 @@ function UsersManagementTab() {
   };
 
   const deleteUser = async (user: FirebaseUser) => {
-    if (user.role === "admin") { toast.error("Cannot delete admin account"); return; }
-    if (!confirm(`Delete ${user.first_name} ${user.last_name}?`)) return;
+    if (user.id === "lokmanechaouki") { toast.error("Cannot delete admin account"); return; }
+    if (!confirm(`Delete the database profile for ${user.first_name} ${user.last_name}? This does not delete their Firebase Authentication account.`)) return;
     try {
-      await remove(ref(realtimeDb, `users/${user.phone}`));
+      await remove(ref(realtimeDb, `users/${user.id}`));
       setUsers(users.filter((u) => u.phone !== user.phone));
-      toast.success("User deleted");
+      toast.success("Database profile deleted; Firebase Authentication account remains.");
     } catch (err) { toast.error("Failed to delete user"); }
-  };
-
-  const updatePassword = async (user: FirebaseUser) => {
-    if (!newPassword || newPassword.length < 4) { toast.error("Password must be at least 4 characters"); return; }
-    try {
-      await set(ref(realtimeDb, `users/${user.phone}/password`), newPassword);
-      setUsers(users.map((u) => u.phone === user.phone ? { ...u, password: newPassword } : u));
-      setEditingPassword(null); setNewPassword("");
-      toast.success("Password updated");
-    } catch (err) { toast.error("Failed to update password"); }
   };
 
   const toggleSubscription = async (user: FirebaseUser) => {
     setRevoking(user.phone);
     try {
       if (user.subscription_status === "active") {
-        await set(ref(realtimeDb, `users/${user.phone}/subscription_status`), "expired");
+        await set(ref(realtimeDb, `users/${user.id}/subscription_status`), "expired");
         setUsers(users.map((u) => u.phone === user.phone ? { ...u, subscription_status: "expired" } : u));
         toast.success("Subscription revoked");
       } else {
         const until = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-        await set(ref(realtimeDb, `users/${user.phone}/subscription_status`), "active");
-        await set(ref(realtimeDb, `users/${user.phone}/subscription_until`), until);
-        await set(ref(realtimeDb, `users/${user.phone}/subscription_start_date`), new Date().toISOString());
+        await set(ref(realtimeDb, `users/${user.id}/subscription_status`), "active");
+        await set(ref(realtimeDb, `users/${user.id}/subscription_until`), until);
+        await set(ref(realtimeDb, `users/${user.id}/subscription_start_date`), new Date().toISOString());
         setUsers(users.map((u) => u.phone === user.phone ? { ...u, subscription_status: "active", subscription_until: until, subscription_start_date: new Date().toISOString() } : u));
         toast.success("Subscription enabled for 30 days");
       }
@@ -419,14 +403,14 @@ function UsersManagementTab() {
     if (!editingUser) return;
     setSavingUser(true);
     try {
-      const phoneKey = editingUser.phone;
+      const phoneKey = editingUser.id;
       if (editFirstName !== (editingUser.first_name || "")) {
         await set(ref(realtimeDb, `users/${phoneKey}/first_name`), editFirstName.trim());
       }
       if (editLastName !== (editingUser.last_name || "")) {
         await set(ref(realtimeDb, `users/${phoneKey}/last_name`), editLastName.trim());
       }
-      if (editPhone.trim() && editPhone !== phoneKey) {
+      if (editPhone.trim() && editPhone !== editingUser.phone) {
         await set(ref(realtimeDb, `users/${phoneKey}/phone`), editPhone.trim());
       }
       setUsers(users.map((u) => u.phone === phoneKey ? { ...u, first_name: editFirstName, last_name: editLastName, phone: editPhone || u.phone } : u));
@@ -506,7 +490,6 @@ function UsersManagementTab() {
                 </Button>
               )}
               <Button variant="ghost" size="sm" onClick={() => openEditUser(user)} title="Edit user"><Settings className="h-4 w-4" /></Button>
-              <Button variant="ghost" size="sm" onClick={() => { setCredentialsUser(user); setShowPassword(false); setNewPassword(""); }} title="Manage credentials"><Key className="h-4 w-4" /></Button>
               {user.role !== "admin" && <Button variant="destructive" size="sm" onClick={() => deleteUser(user)} title="Delete user"><UserX className="h-4 w-4" /></Button>}
             </div>
           </div>
@@ -585,127 +568,12 @@ function UsersManagementTab() {
         </DialogContent>
       </Dialog>
 
-      {/* Reset Password Modal */}
-      <Dialog open={!!editingPassword} onOpenChange={(open) => { if (!open) setEditingPassword(null); }}>
-        <DialogContent className="max-w-md bg-background border-gold/40">
-          <DialogHeader>
-            <DialogTitle className="gold-text flex items-center gap-2">
-              <Key className="h-5 w-5" /> Reset Password
-            </DialogTitle>
-          </DialogHeader>
-          {editingPassword && (
-            <div className="space-y-4">
-              <div className="text-sm text-muted-foreground">
-                User: <span className="font-medium text-foreground">{editingPassword.first_name} {editingPassword.last_name}</span> ({editingPassword.phone})
-              </div>
-              <div>
-                <label className="text-xs uppercase tracking-widest text-muted-foreground mb-1.5 block">New Password</label>
-                <Input
-                  type="text"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Enter new password (min 4 chars)"
-                  className="bg-charcoal"
-                />
-              </div>
-              <Button variant="gold" className="w-full" onClick={() => updatePassword(editingPassword)}>
-                Update Password
-              </Button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Manage Credentials Modal */}
-      <Dialog open={!!credentialsUser} onOpenChange={(open) => { if (!open) setCredentialsUser(null); }}>
-        <DialogContent className="max-w-md bg-background border-gold/40">
-          <DialogHeader>
-            <DialogTitle className="gold-text flex items-center gap-2">
-              <Key className="h-5 w-5" /> Manage Credentials
-            </DialogTitle>
-          </DialogHeader>
-          {credentialsUser && (
-            <div className="space-y-4">
-              <div className="text-sm text-muted-foreground">
-                User: <span className="font-medium text-foreground">{credentialsUser.first_name} {credentialsUser.last_name}</span>
-              </div>
-              <div>
-                <label className="text-xs uppercase tracking-widest text-muted-foreground mb-1.5 block">Email</label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={credentialsUser.email || "No email on file"}
-                    readOnly
-                    className="bg-charcoal flex-1"
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      if (credentialsUser.email) {
-                        navigator.clipboard.writeText(credentialsUser.email);
-                        toast.success("Email copied");
-                      }
-                    }}
-                  ><Copy className="h-4 w-4" /></Button>
-                </div>
-              </div>
-              <div>
-                <label className="text-xs uppercase tracking-widest text-muted-foreground mb-1.5 block">Current Password</label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    type={showPassword ? "text" : "password"}
-                    value={credentialsUser.password || ""}
-                    readOnly
-                    className="bg-charcoal flex-1"
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowPassword(!showPassword)}
-                  ><Eye className="h-4 w-4" /></Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      if (credentialsUser.password) {
-                        navigator.clipboard.writeText(credentialsUser.password);
-                        toast.success("Password copied");
-                      }
-                    }}
-                  ><Copy className="h-4 w-4" /></Button>
-                </div>
-              </div>
-              <div className="border-t border-border/40 pt-4">
-                <label className="text-xs uppercase tracking-widest text-muted-foreground mb-1.5 block">Reset Password</label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="text"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter new password (min 4 chars)"
-                    className="bg-charcoal flex-1"
-                  />
-                  <Button
-                    variant="gold"
-                    size="sm"
-                    onClick={() => {
-                      updatePassword(credentialsUser);
-                      setCredentialsUser(null);
-                    }}
-                  >Reset</Button>
-                </div>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
 
 function ListingsTab() {
   const [vehicles, setVehicles] = useState<FirebaseVehicle[]>([]);
-  const [demoPinned, setDemoPinned] = useState<string[]>(() => getDemoValue(demoKeys.pinned, []));
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [reviewVehicle, setReviewVehicle] = useState<FirebaseVehicle | null>(null);
@@ -771,7 +639,7 @@ function ListingsTab() {
         {filteredVehicles.map((v) => (
           <div key={v.id} className="premium-card rounded-xl p-4 border border-gold/20 flex items-center gap-4">
             <div className="flex-1 min-w-0">
-              <div className="font-medium truncate flex items-center gap-2">{v.brand} {v.model} ({v.year}) {(v.isPinned || v.pinned || demoPinned.includes(v.id)) && <span className="text-[10px] text-gold">PINNED</span>}</div>
+              <div className="font-medium truncate flex items-center gap-2">{v.brand} {v.model} ({v.year}) {(v.isPinned || v.pinned) && <span className="text-[10px] text-gold">PINNED</span>}</div>
               <div className="text-xs text-muted-foreground">{v.wilaya} · Seller: {v.sellerId?.slice(0, 8)}...</div>
               <div className="text-xs flex items-center gap-2 mt-1 flex-wrap">
                 <Badge variant="outline" className={`${v.status === "active" ? "border-green-500 text-green-400" : ""} ${v.status === "pending" ? "border-yellow-500 text-yellow-400" : ""} ${v.status === "sold" ? "border-blue-500 text-blue-400" : ""} ${v.status === "rejected" ? "border-red-500 text-red-400" : ""}`}>{v.status}</Badge>
@@ -784,7 +652,7 @@ function ListingsTab() {
               <Button variant="outline" size="sm" onClick={() => setReviewVehicle(v)} title="Review details"><Eye className="h-4 w-4" /></Button>
               {v.status === "pending" && (<><Button variant="gold" size="sm" onClick={() => updateVehicleStatus(v, "active")} title="Approve"><Check className="h-4 w-4" /></Button><Button variant="destructive" size="sm" onClick={() => updateVehicleStatus(v, "rejected")} title="Reject"><X className="h-4 w-4" /></Button></>)}
               {v.status === "active" && <Button variant="outline" size="sm" onClick={() => updateVehicleStatus(v, "sold")} title="Mark Sold"><DollarSign className="h-4 w-4" /></Button>}
-              <Button variant={v.isPinned || v.pinned || demoPinned.includes(v.id) ? "gold" : "outline"} size="sm" onClick={async () => { const nextPinned = !(v.isPinned || v.pinned || demoPinned.includes(v.id)); try { const database = realtimeDb; if (!database) throw new Error("Firebase is unavailable"); await update(ref(database, `vehicles/${v.id}`), { isPinned: nextPinned, pinned: nextPinned }); setVehicles((current) => current.map((item) => item.id === v.id ? { ...item, isPinned: nextPinned, pinned: nextPinned } : item)); setDemoPinned((current) => nextPinned ? [...new Set([...current, v.id])] : current.filter((id) => id !== v.id)); setDemoValue(demoKeys.pinned, nextPinned ? [...new Set([...demoPinned, v.id])] : demoPinned.filter((id) => id !== v.id)); toast.success(nextPinned ? "Listing pinned" : "Listing unpinned"); } catch (error) { console.error("[v0] Failed to update pin state", error); toast.error("Could not update pin status. Check database permissions."); } }} title="Pin listing"><Pin className="h-4 w-4" /></Button>
+              <Button variant={v.isPinned || v.pinned ? "gold" : "outline"} size="sm" onClick={async () => { const nextPinned = !(v.isPinned || v.pinned); try { const database = realtimeDb; if (!database) throw new Error("Firebase is unavailable"); await update(ref(database, `vehicles/${v.id}`), { isPinned: nextPinned, pinned: nextPinned }); setVehicles((current) => current.map((item) => item.id === v.id ? { ...item, isPinned: nextPinned, pinned: nextPinned } : item)); toast.success(nextPinned ? "Listing pinned" : "Listing unpinned"); } catch (error) { toast.error("Could not update pin status. Check database permissions."); } }} title="Pin listing"><Pin className="h-4 w-4" /></Button>
               <Button variant="destructive" size="sm" onClick={() => setDeleteVehicle(v)} title="Delete permanently"><Trash2 className="h-4 w-4" /></Button>
             </div>
           </div>
@@ -1213,44 +1081,8 @@ function ReceiptsTab() {
     return () => off(subsRef);
   }, [retryKey]);
 
-  const verifyAndActivate = async (sub: SubscriptionRecord) => {
-    if (!realtimeDb) {
-      toast.error("Payment service is unavailable.");
-      return;
-    }
-    if (sub.status !== "pending") return;
-    setVerifying(sub.id);
-    try {
-      if (sub.plan === "listing-pin" && sub.listingId) {
-        const start = sub.requestedStartDate ? new Date(sub.requestedStartDate) : new Date();
-        const end = new Date(start.getTime() + Math.max(1, sub.pinDays || 1) * 86400000);
-        await set(ref(realtimeDb, `vehicles/${sub.listingId}/pinned`), true);
-        await set(ref(realtimeDb, `vehicles/${sub.listingId}/pinStatus`), "active");
-        await set(ref(realtimeDb, `vehicles/${sub.listingId}/pinStartDate`), start.toISOString());
-        await set(ref(realtimeDb, `vehicles/${sub.listingId}/pinEndDate`), end.toISOString());
-        await set(ref(realtimeDb, `subscriptions/${sub.id}/status`), "verified");
-        setSubscriptions(subscriptions.map((s) => s.id === sub.id ? { ...s, status: "verified" } : s));
-        toast.success(`تم تثبيت الإعلان لمدة ${sub.pinDays || 1} يوم`);
-        return;
-      }
-      const plan = ACTIVATION_PLANS.find((p) => p.id === sub.plan);
-      const days = plan?.days || 30;
-      const tier = plan?.tier || "individual";
-      const until = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-
-      const accountPhone = sub.userId || sub.userPhone;
-      await set(ref(realtimeDb, `subscriptions/${sub.id}/status`), "verified");
-      await set(ref(realtimeDb, `users/${accountPhone}/subscription_status`), "active");
-      await set(ref(realtimeDb, `users/${accountPhone}/subscription_until`), until);
-      await set(ref(realtimeDb, `users/${accountPhone}/subscription_tier`), tier);
-
-      setSubscriptions(subscriptions.map((s) => s.id === sub.id ? { ...s, status: "verified" } : s));
-      toast.success(`Subscription activated for ${accountPhone}`);
-    } catch (err) {
-      toast.error("Failed to verify and activate");
-    } finally {
-      setVerifying(null);
-    }
+  const verifyAndActivate = async (_sub: SubscriptionRecord) => {
+    toast.error("Payment activation is unavailable until a secure verification process is configured.");
   };
 
   const rejectReceipt = async (sub: SubscriptionRecord) => {

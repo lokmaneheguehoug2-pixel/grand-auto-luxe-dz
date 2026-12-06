@@ -13,6 +13,7 @@ import { Analytics } from "@vercel/analytics/react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ErrorBoundary, LoadingFallback } from "@/components/ErrorBoundary";
+import { AuthProvider } from "@/hooks/use-auth";
 
 function NotFoundComponent() {
   return (
@@ -135,9 +136,11 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ErrorBoundary>
-        <Suspense fallback={<LoadingFallback />}>
-          <AppShell />
-        </Suspense>
+        <AuthProvider>
+          <Suspense fallback={<LoadingFallback />}>
+            <AppShell />
+          </Suspense>
+        </AuthProvider>
         <Analytics />
       </ErrorBoundary>
     </QueryClientProvider>
