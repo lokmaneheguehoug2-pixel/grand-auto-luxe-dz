@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut as firebaseSignOut } from "firebase/auth";
+import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut as firebaseSignOut } from "firebase/auth";
 import { get, onValue, ref, serverTimestamp, set } from "firebase/database";
 import { auth, realtimeDb } from "@/lib/firebase";
 
@@ -32,6 +32,7 @@ type AuthState = {
   access: "trial" | "active" | "pending" | "locked";
   hoursLeft: number;
   signIn: (email: string, password: string) => Promise<{ user: { uid: string }; isAdmin: boolean }>;
+  resetPassword: (email: string) => Promise<void>;
   signUp: (email: string, password: string, data: { first_name: string; last_name: string; phone: string }) => Promise<{ user: { uid: string } }>;
   signOut: () => Promise<void>;
   reloadProfile: () => Promise<void>;
@@ -95,6 +96,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { user: { uid: credential.user.uid }, isAdmin: credential.user.uid === ADMIN_UID };
   }, []);
 
+  const resetPassword = useCallback(async (email: string) => {
+    if (!auth) throw new Error("service-unavailable");
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (error: unknown) {
+      const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+      if (code !== "auth/user-not-found" && code !== "auth/user-disabled") throw error;
+    }
+  }, []);
+
   const signUp = useCallback(async (email: string, password: string, data: { first_name: string; last_name: string; phone: string }) => {
     if (!auth || !realtimeDb) throw new Error("service-unavailable");
     const firstName = data.first_name.trim();
@@ -147,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const user = useMemo(() => uid ? { id: uid, uid, phone: profile?.phone || "" } : null, [uid, profile?.phone]);
-  const value = useMemo(() => ({ user, profile, isAdmin, loading, access, hoursLeft, signIn, signUp, signOut, reloadProfile }), [user, profile, isAdmin, loading, access, hoursLeft, signIn, signUp, signOut, reloadProfile]);
+  const value = useMemo(() => ({ user, profile, isAdmin, loading, access, hoursLeft, signIn, resetPassword, signUp, signOut, reloadProfile }), [user, profile, isAdmin, loading, access, hoursLeft, signIn, resetPassword, signUp, signOut, reloadProfile]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

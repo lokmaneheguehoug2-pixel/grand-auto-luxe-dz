@@ -25,6 +25,13 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     phone: "رقم الهاتف",
     email: "البريد الإلكتروني",
     password: "كلمة السر",
+    forgotPassword: "نسيت كلمة السر؟",
+    resetTitle: "استعادة كلمة السر",
+    resetDescription: "أدخل بريدك الإلكتروني للحصول على رابط إعادة تعيين كلمة السر.",
+    sendReset: "إرسال رابط الاستعادة",
+    resetSent: "إذا كان هناك حساب مرتبط بهذا البريد، ستصلك رسالة تحتوي على رابط الاستعادة. تحقق من البريد غير المرغوب فيه أيضاً.",
+    resetError: "تعذر إرسال الطلب الآن. حاول مرة أخرى لاحقاً.",
+    backToSignIn: "العودة إلى تسجيل الدخول",
     firstName: "الاسم",
     lastName: "اللقب",
     invalid: "البريد الإلكتروني أو كلمة السر غير صحيحة.",
@@ -46,6 +53,13 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     phone: "Phone Number",
     email: "Email address",
     password: "Password",
+    forgotPassword: "Forgot password?",
+    resetTitle: "Reset your password",
+    resetDescription: "Enter your email address and we’ll send you a password reset link.",
+    sendReset: "Send reset link",
+    resetSent: "If an account exists for this email, you’ll receive a reset link. Please check your spam folder too.",
+    resetError: "Unable to process your request right now. Please try again later.",
+    backToSignIn: "Back to sign in",
     firstName: "First Name",
     lastName: "Last Name",
     invalid: "Invalid email address or password.",
@@ -67,6 +81,13 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     phone: "Numéro de téléphone",
     email: "Adresse e-mail",
     password: "Mot de passe",
+    forgotPassword: "Mot de passe oublié ?",
+    resetTitle: "Réinitialiser le mot de passe",
+    resetDescription: "Saisissez votre adresse e-mail pour recevoir un lien de réinitialisation.",
+    sendReset: "Envoyer le lien",
+    resetSent: "Si un compte existe pour cette adresse, vous recevrez un lien. Vérifiez aussi vos courriers indésirables.",
+    resetError: "Impossible de traiter votre demande pour le moment. Veuillez réessayer plus tard.",
+    backToSignIn: "Retour à la connexion",
     firstName: "Prénom",
     lastName: "Nom",
     invalid: "Adresse e-mail ou mot de passe invalide.",
@@ -134,11 +155,14 @@ function AuthPage() {
 
 function SignIn({ t }: { t: Record<string, string> }) {
   const navigate = useNavigate();
-  const { signIn } = useAuth();
+  const { signIn, resetPassword } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [recovering, setRecovering] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [resetError, setResetError] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,6 +190,44 @@ function SignIn({ t }: { t: Record<string, string> }) {
       setLoading(false);
     }
   };
+
+  const submitReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setResetError(false);
+    setResetSent(false);
+    try {
+      await resetPassword(email);
+      setResetSent(true);
+    } catch {
+      setResetError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (recovering) {
+    return (
+      <form onSubmit={submitReset} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          <h2 className="text-xl font-semibold">{t.resetTitle}</h2>
+          <p className="text-sm text-muted-foreground">{t.resetDescription}</p>
+        </div>
+        <div>
+          <Label htmlFor="reset-email" className="text-xs uppercase tracking-widest text-muted-foreground">{t.email}</Label>
+          <Input id="reset-email" type="email" autoComplete="email" className="mt-1.5 bg-charcoal border-border" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </div>
+        {resetSent && <p role="status" className="text-sm text-foreground">{t.resetSent}</p>}
+        {resetError && <div role="alert"><ErrorBox>{t.resetError}</ErrorBox></div>}
+        <Button variant="gold" className="w-full h-11" disabled={loading}>
+          {loading && <Loader2 data-icon="inline-start" className="animate-spin" />} {t.sendReset}
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => { setRecovering(false); setResetSent(false); setResetError(false); }} disabled={loading}>
+          {t.backToSignIn}
+        </Button>
+      </form>
+    );
+  }
 
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -196,6 +258,9 @@ function SignIn({ t }: { t: Record<string, string> }) {
       {err && <ErrorBox>{err}</ErrorBox>}
       <Button variant="gold" className="w-full h-11" disabled={loading}>
         {loading && <Loader2 className="h-4 w-4 animate-spin" />} {t.signin}
+      </Button>
+      <Button type="button" variant="ghost" className="w-full" onClick={() => { setErr(null); setRecovering(true); }}>
+        {t.forgotPassword}
       </Button>
     </form>
   );
