@@ -3,24 +3,19 @@ import { Toaster } from "@/components/ui/sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { CarFront as Home, Search, Plus, Film, User as User2, Shield, MessageSquare, LogOut } from "lucide-react";
-import { PaywallGate } from "@/components/PaywallGate";
 import { CompareTray } from "@/components/CompareTray";
 import { NotificationBell } from "@/components/NotificationBell";
 import { SubscriptionReminderModal } from "@/components/SubscriptionReminderModal";
 import { CustomerServiceFooter } from "@/components/CustomerServiceFooter";
 import { GrandouAssistant } from "@/components/GrandouAssistant";
-import { useEffect, useState } from "react";
-import { ref, onValue, off } from "firebase/database";
-import { realtimeDb } from "@/lib/firebase";
+import { useMessages } from "@/hooks/use-messages";
 
 export function AppShell() {
   const auth = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
-  // Admin status comes only from the authenticated profile in the database.
-  // A client-persisted "isAdmin" flag would let anyone escalate to admin.
-  const isAdminStable = auth?.isAdmin === true;
+  const isAdminStable = auth?.isAdmin ?? false;
 
   const user = auth?.user ?? null;
   const profile = auth?.profile ?? null;
@@ -29,7 +24,8 @@ export function AppShell() {
   const hoursLeft = auth?.hoursLeft ?? 0;
 
   const isAuthPage = pathname === "/auth";
-  const unreadMsgs = useUnreadMessages(user?.uid);
+  const { messages } = useMessages(user?.uid);
+  const unreadMsgs = messages.filter((message) => message.recipientId === user?.uid && !message.readAt).length;
 
   const showReminder = !!user && access !== "active" && !isAdminStable && !isAuthPage && !["/paywall", "/checkout", "/plans", "/post", "/post-reel"].includes(pathname);
 
@@ -74,7 +70,7 @@ export function AppShell() {
             <NavButton icon={Film} label="Reels" to="/reels" active={isActive("/reels")} />
             {user ? (
               <>
-                <NavButton icon={User2} label="Profile" to="/seller/$id" params={{ id: user?.phone ?? user?.id ?? "" }} active={isActive("/seller")} />
+                <NavButton icon={User2} label="Profile" to="/seller/$id" params={{ id: user?.uid ?? "" }} active={isActive("/seller")} />
                 <button type="button" aria-label="Sign out" onClick={() => { signOut(); navigate({ to: "/auth" }); }} className="flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-muted-foreground">
                   <LogOut className="h-5 w-5" />
                   <span className="text-[9px] leading-none">خروج</span>
@@ -94,7 +90,7 @@ export function AppShell() {
           <Button asChild variant="ghost" size="sm"><Link to="/brands"><Search className="h-4 w-4" /> Discover</Link></Button>
           <Button asChild variant="gold-outline" size="sm"><Link to="/post"><Plus className="h-4 w-4" /> List Vehicle</Link></Button>
           <Button asChild variant="ghost" size="sm"><Link to="/reels"><Film className="h-4 w-4" /> Reels</Link></Button>
-          {user && <Button asChild variant="ghost" size="sm"><Link to="/seller/$id" params={{ id: user?.phone ?? user?.id ?? "" }}><User2 className="h-4 w-4" /> Profile</Link></Button>}
+          {user && <Button asChild variant="ghost" size="sm"><Link to="/seller/$id" params={{ id: user?.uid ?? "" }}><User2 className="h-4 w-4" /> Profile</Link></Button>}
           {user && (
             <Button asChild variant="ghost" size="icon" className="relative">
               <Link to="/messages" aria-label="Messages">
@@ -125,9 +121,8 @@ export function AppShell() {
 
       {!isAuthPage && <CustomerServiceFooter />}
 
-      {user && access === "locked" && !isAdminStable && !isAuthPage && !["/paywall", "/checkout", "/plans", "/post", "/post-reel", "/reels", "/auth"].includes(pathname) && <PaywallGate />}
       {!isAuthPage && <CompareTray />}
-      {!isAuthPage && <GrandouAssistant />}
+      {!isAuthPage && !["/plans", "/checkout", "/post", "/post-reel"].includes(pathname) && <GrandouAssistant />}
       <SubscriptionReminderModal shouldShow={showReminder} />
       <Toaster theme="dark" />
     </div>
@@ -143,44 +138,11 @@ function NavButton({ icon: Icon, label, to, params, active, accent }: {
   accent?: boolean;
 }) {
   return (
-    <Link to={to as any} params={params as any} className="flex flex-col items-center justify-center gap-0.5 flex-1 h-full">
+    <Link to={to as never} params={params as never} className="flex flex-col items-center justify-center gap-0.5 flex-1 h-full">
       <div className={`grid place-items-center transition-transform ${accent ? "h-8 w-8 rounded-full gold-gradient" : ""} ${active && !accent ? "scale-110" : ""}`}>
         <Icon className={`h-5 w-5 ${accent ? "text-gold-foreground" : active ? "text-gold" : "text-muted-foreground"}`} />
       </div>
       <span className={`text-[9px] leading-none ${active ? "text-gold font-medium" : "text-muted-foreground"}`}>{label}</span>
     </Link>
   );
-}
-
-function useUnreadMessages(userId?: string) {
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    if (!userId || !realtimeDb) {
-      setCount(0);
-      return;
-    }
-
-    const messagesRef = ref(realtimeDb, "messages");
-
-    const handleSnapshot = (snapshot: { val: () => Record<string, { recipientId: string; readAt: string | null }> | null }) => {
-      const data = snapshot.val();
-      if (!data) {
-        setCount(0);
-        return;
-      }
-
-      const messages = Object.values(data);
-      const unread = messages.filter(
-        (m) => m.recipientId === userId && m.readAt === null
-      );
-      setCount(unread.length);
-    };
-
-    onValue(messagesRef, handleSnapshot);
-
-    return () => off(messagesRef);
-  }, [userId]);
-
-  return count;
 }

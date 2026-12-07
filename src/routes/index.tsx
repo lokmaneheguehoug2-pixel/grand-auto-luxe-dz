@@ -12,7 +12,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Search, MapPin, Play, Grid3x2 as Grid3X3, Film, Heart, Eye, Star, TrendingDown, Bookmark, Pin, Bell, MessageCircle } from "lucide-react";
-import { Countdown } from "@/components/Countdown";
 import { compareStore, useCompare } from "@/lib/compare";
 import { useAuth } from "@/hooks/use-auth";
 import { StoriesStrip } from "@/components/StoriesStrip";
@@ -104,8 +103,8 @@ function seededShuffle<T>(arr: T[], seed: string): T[] {
     hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
   }
   for (let i = copy.length - 1; i > 0; i--) {
-    hash = (hash * 9301 + 49297) % 233280;
-    const j = Math.floor((hash / 233280) * (i + 1));
+    hash = ((hash * 9301 + 49297) >>> 0);
+    const j = hash % (i + 1);
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
@@ -300,7 +299,7 @@ function HomeContent() {
           if (!value || typeof value !== "object") return;
           if (Array.isArray(value)) { value.forEach((item, index) => collectRows(item, String(index))); return; }
           const record = value as Record<string, unknown>;
-          const looksLikeVehicle = ["brand", "model", "make", "price", "fixed_price", "photos", "images", "image_urls", "image", "title", "description", "vehicle_title"].some((key) => key in record);
+          const looksLikeVehicle = ["brand", "model", "make", "title", "price", "fixed_price", "photos", "images", "image_urls", "image", "imageUrl", "description", "vehicle_title"].some((key) => key in record);
           if (looksLikeVehicle) rows.push({ ...record, id: record.id ?? fallbackId });
           else Object.entries(record).forEach(([id, child]) => collectRows(child, id));
         };
@@ -310,7 +309,7 @@ function HomeContent() {
           .map((raw) => {
             const v = raw as Record<string, unknown>;
             const id = String(v.id);
-            const images = normalizeVehicleImages(v.images, v.photos, v.image_urls, v.image, v.image_url, v.thumbnail_url);
+            const images = normalizeVehicleImages(v);
             const videoUrl = typeof v.video_url === "string" && v.video_url.length > 0 ? v.video_url : null;
             return {
               id,
@@ -394,12 +393,11 @@ function HomeContent() {
         .catch((error) => {
           console.warn("[v0] Firebase sign-in failed", error);
           if (cancelled) return;
-          markFeedSettled();
-          setVehicles([]);
-          setVehiclesError(true);
-          setLoading(false);
+          void loadRestVehicles().then((loaded) => {
+            if (!loaded && !cancelled) { markFeedSettled(); setVehiclesError(true); setLoading(false); }
+          });
         });
-      return () => { cancelled = true; };
+      return () => { cancelled = true; window.clearTimeout(feedTimeoutId); };
     }
 
     const currentActorId = firebaseAuth?.currentUser?.uid;
@@ -436,7 +434,7 @@ function HomeContent() {
         handleSnapshot(data ?? []);
       };
       void loadFromFirebase();
-      return () => { cancelled = true; };
+      return () => { cancelled = true; window.clearTimeout(feedTimeoutId); };
     }
   const database = realtimeDb;
   if (!database) return;
@@ -490,7 +488,7 @@ function HomeContent() {
     return () => off(vehiclesRef, "value", handleValue);
   });
   return () => { cancelled = true; window.clearTimeout(feedTimeoutId); handles.forEach((unsubscribe) => unsubscribe()); };
-  }, [vehiclesRetryKey, firebaseActorId]);
+  }, [vehiclesRetryKey, firebaseActorId, localPinned]);
 
   const loadLikes = useCallback(async () => {
     if (realtimeDb) return;
@@ -616,7 +614,7 @@ function HomeContent() {
       const transmission = typeof v.transmission === "string" ? v.transmission : "";
       const wilaya = typeof v.wilaya === "string" ? v.wilaya : "";
       const query = typeof filters.q === "string" ? filters.q.trim().toLowerCase() : "";
-      if (query && !`${brand} ${model}`.toLowerCase().includes(query)) return false;
+      if (query && !`${v.title ?? ""} ${brand} ${model} ${v.description ?? ""}`.toLowerCase().includes(query)) return false;
       if (filters.brand !== "all" && brand !== filters.brand) return false;
       if (filters.fuel !== "all" && fuel !== filters.fuel) return false;
       if (filters.trans !== "all" && transmission !== filters.trans) return false;
@@ -992,15 +990,15 @@ function VehicleCard({ vehicle: v, allVehicles, likeInfo, isFavorite, viewCount,
         )}
         {v.pinned && <div className="absolute top-2 left-2 z-10 flex items-center gap-0.5 rounded-full bg-gold px-1.5 py-0.5 text-[9px] font-bold text-gold-foreground"><Pin className="h-2.5 w-2.5" />Pinned</div>}
         {v.video_url && <div className="absolute bottom-2 right-2 z-10 rounded-full bg-black/70 p-1"><Play className="h-3 w-3 text-gold" /></div>}
-        {v.price_type === "auction" && v.auction_ends_at && <div className="absolute top-2 left-2 z-10 rounded-full bg-red-500/90 px-2 py-0.5 text-[10px] text-white">LIVE</div>}
+        {v.price_type === "auction" && v.auction_ends_at && <div className="absolute top-2 left-2 z-10 rounded-full bg-red-500/90 px-2 py-0.5 text-[10px] text-white">AUCTION</div>}
         <button type="button" onClick={onFavorite} className="absolute top-2 right-2 z-10" aria-label="Save to watchlist">
           <Bookmark className={`h-5 w-5 ${isFavorite ? "text-gold fill-gold" : "text-white/80"} drop-shadow-lg`} />
         </button>
       </div>
 
       <div className="p-2.5 sm:p-3">
-        <Link to="/vehicle/$id" params={{ id: v.id }} onClick={onView} className="mb-1 block truncate text-xs font-medium sm:text-sm">{v.title?.trim() || `${v.brand} ${v.model} (${v.year})`}</Link>
-        {v.description && <p className="mb-1 line-clamp-2 text-[10px] leading-relaxed text-muted-foreground sm:text-xs" dir="auto">{v.description}</p>}
+          <Link to="/vehicle/$id" params={{ id: v.id }} onClick={onView} className="mb-1 block truncate text-xs font-medium sm:text-sm">{v.title?.trim() || `${v.brand} ${v.model}${v.year ? ` (${v.year})` : ""}`}</Link>
+          {v.description && <p className="mb-1 line-clamp-2 text-[10px] leading-relaxed text-muted-foreground sm:text-xs" dir="auto">{v.description}</p>}
         <div className="mb-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground sm:text-xs"><MapPin className="h-3 w-3 shrink-0" />{v.wilaya}</div>
         <div className="mb-1.5"><DealBadge vehicle={v} allVehicles={allVehicles} /></div>
         {hasPriceDrop ? (
@@ -1011,7 +1009,6 @@ function VehicleCard({ vehicle: v, allVehicles, likeInfo, isFavorite, viewCount,
         ) : (
           <div className="mb-1.5 flex items-baseline gap-1.5"><span className="text-sm text-gold font-display sm:text-base">{formatDZD(price)}</span><span className="text-[9px] text-muted-foreground">{formatDZDArabic(price)}</span></div>
         )}
-        {v.price_type === "auction" && v.auction_ends_at && <Countdown endsAt={v.auction_ends_at} />}
 
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/50 pt-2">
           <button type="button" onClick={onLike} className="flex items-center gap-1 transition-transform active:scale-90" aria-label="Like">

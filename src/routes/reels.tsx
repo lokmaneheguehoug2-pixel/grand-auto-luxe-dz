@@ -173,10 +173,7 @@ function ReelsPage() {
       )}
 
       {!loading && reels.length > 0 && (
-        <div
-          id="reels-scroll-container"
-          className="mx-auto h-[calc(100vh-3.5rem)] w-full max-w-[520px] overflow-y-scroll snap-y snap-mandatory scrollbar-none overscroll-y-contain"
-        >
+        <div id="reels-scroll-container" className="mx-auto h-[calc(100dvh-10.5rem)] w-full max-w-[520px] overflow-y-scroll snap-y snap-mandatory scrollbar-none overscroll-y-contain">
           {reels.map((r, index) => (
             <ReelCard key={r.id} reel={r} currentUserId={viewerId} isAdmin={isAdmin} index={index} total={reels.length} onRefresh={() => setRetryKey((key) => key + 1)} />
           ))}
@@ -371,7 +368,7 @@ function ReelCard({ reel, currentUserId, isAdmin, index, total, onRefresh }: { r
     <>
       <div
         ref={containerRef}
-        className="snap-start h-full w-full flex items-center justify-center px-2 py-2"
+      className="h-full min-h-full w-full snap-start relative flex flex-col items-center justify-center overflow-hidden bg-black"
       >
         <div
           className="relative h-full w-full max-w-[480px] overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10"

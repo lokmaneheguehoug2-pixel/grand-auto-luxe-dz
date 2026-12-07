@@ -1,19 +1,11 @@
-import { useEffect, useState, useCallback } from "react";
-import { ref, get, set, onValue, off } from "firebase/database";
-import { realtimeDb } from "@/lib/firebase";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut as firebaseSignOut } from "firebase/auth";
+import { get, onValue, ref, serverTimestamp, set } from "firebase/database";
+import { auth, realtimeDb } from "@/lib/firebase";
 
-const isBrowser = typeof window !== "undefined" && typeof window.document !== "undefined";
-
-// Admin credentials - ONLY these work for admin access
-const ADMIN_PHONES = ["0781606765", "781606765"];
-
-export function isAdminPhone(phone: string): boolean {
-  const normalized = normalizePhone(phone);
-  return ADMIN_PHONES.includes(normalized) || ADMIN_PHONES.includes(phone);
-}
+const ADMIN_UID = "lokmanechaouki";
 
 export type SubscriptionTier = "individual" | "showroom" | "basic" | "pro" | "dealer" | null;
-
 export type UserProfile = {
   id: string;
   phone: string;
@@ -24,303 +16,124 @@ export type UserProfile = {
   subscription_until: string | null;
   trial_started_at: string;
   is_banned: boolean;
+  is_showroom?: boolean;
+  is_verified?: boolean;
+  verification_status?: string;
   role: "admin" | "user";
   created_at: string;
 };
-
-export type SessionUser = {
-  id: string;
-  uid: string;
-  phone: string;
+export type SessionUser = { id: string; uid: string; phone: string };
+type AuthState = {
+  user: SessionUser | null;
+  profile: UserProfile | null;
+  isAdmin: boolean;
+  loading: boolean;
+  access: "trial" | "active" | "pending" | "locked";
+  hoursLeft: number;
+  signIn: (email: string, password: string) => Promise<{ user: { uid: string }; isAdmin: boolean }>;
+  resetPassword: (email: string) => Promise<void>;
+  signUp: (email: string, password: string, data: { first_name: string; last_name: string; phone: string }) => Promise<{ user: { uid: string } }>;
+  signOut: () => Promise<void>;
+  reloadProfile: () => Promise<void>;
 };
 
-const SESSION_KEY = "gal:session";
-// Admin status is never persisted client-side: it is re-derived from the
-// authenticated phone on every session restore. A localStorage "isAdmin"
-// flag would let anyone escalate to admin by editing browser storage.
+const AuthContext = createContext<AuthState | null>(null);
 
-export function normalizePhone(raw: unknown): string {
-  let digits = String(raw ?? "").replace(/\s|-/g, "");
-  if (digits.startsWith("+213")) digits = "0" + digits.slice(4);
-  else if (digits.startsWith("213")) digits = "0" + digits.slice(3);
-  else if (!digits.startsWith("0")) digits = "0" + digits;
-  return digits;
+function parseProfile(uid: string, value: Record<string, unknown>): UserProfile {
+  const dateString = (v: unknown) => typeof v === "number" ? new Date(v).toISOString() : typeof v === "string" ? v : "";
+  return {
+    ...value,
+    id: uid,
+    phone: typeof value.phone === "string" ? value.phone : "",
+    first_name: typeof value.first_name === "string" ? value.first_name : "",
+    last_name: typeof value.last_name === "string" ? value.last_name : "",
+    subscription_status: value.subscription_status === "active" || value.subscription_status === "pending" || value.subscription_status === "trial" ? value.subscription_status : "locked",
+    subscription_tier: value.subscription_tier === "basic" || value.subscription_tier === "pro" || value.subscription_tier === "dealer" ? value.subscription_tier : null,
+    subscription_until: typeof value.subscription_expires_at === "number" && Number.isFinite(value.subscription_expires_at) ? new Date(value.subscription_expires_at).toISOString() : null,
+    trial_started_at: dateString(value.trial_started_at),
+    is_banned: value.is_banned === true,
+    role: uid === ADMIN_UID ? "admin" : "user",
+    created_at: dateString(value.created_at),
+  } as UserProfile;
 }
 
-export function phoneToEmail(phone: unknown): string {
-  return `${normalizePhone(phone).replace(/[^0-9]/g, "")}@grandauto.dz`;
-}
-
-function saveSession(phone: string) {
-  if (!isBrowser) return;
-  localStorage.setItem(SESSION_KEY, JSON.stringify({ phone, ts: Date.now() }));
-}
-
-function readSessionPhone(): string | null {
-  if (!isBrowser) return null;
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed?.phone) return parsed.phone as string;
-  } catch {
-    /* ignore */
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [uid, setUid] = useState<string | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    try { window.localStorage.removeItem("gal:session"); } catch { /* Storage may be unavailable. */ }
+    if (!auth) { setLoading(false); return; }
+    let unsubscribeProfile: (() => void) | undefined;
+    const unsubscribeAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      unsubscribeProfile?.();
+      setProfile(null);
+      if (!firebaseUser || firebaseUser.isAnonymous) { setUid(null); setLoading(false); return; }
+      const currentUid = firebaseUser.uid;
+      setUid(currentUid);
+      if (!realtimeDb) { setLoading(false); return; }
+      setLoading(true);
+      unsubscribeProfile = onValue(ref(realtimeDb, `users/${currentUid}`), (snapshot) => {
+        setProfile(snapshot.exists() ? parseProfile(currentUid, snapshot.val()) : null);
+        setLoading(false);
+      }, () => { setProfile(null); setLoading(false); });
+    }, () => { setUid(null); setProfile(null); setLoading(false); });
+    return () => { unsubscribeProfile?.(); unsubscribeAuth(); };
+  }, []);
+  const signIn = useCallback(async (email: string, password: string) => {
+    if (!auth) throw new Error("service-unavailable");
+    const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+    return { user: { uid: credential.user.uid }, isAdmin: credential.user.uid === ADMIN_UID };
+  }, []);
+  const resetPassword = useCallback(async (email: string) => {
+    if (!auth) throw new Error("service-unavailable");
+    try { await sendPasswordResetEmail(auth, email.trim()); } catch (error: unknown) {
+      const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+      if (code !== "auth/user-not-found" && code !== "auth/user-disabled") throw error;
+    }
+  }, []);
+  const signUp = useCallback(async (email: string, password: string, data: { first_name: string; last_name: string; phone: string }) => {
+    if (!auth || !realtimeDb) throw new Error("service-unavailable");
+    const firstName = data.first_name.trim();
+    const lastName = data.last_name.trim();
+    const phone = data.phone.trim();
+    if (!firstName || !lastName || firstName.length > 80 || lastName.length > 80 || phone.length > 30) throw new Error("invalid-profile");
+    const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    const userRef = ref(realtimeDb, `users/${credential.user.uid}`);
+    try {
+      await set(userRef, { id: credential.user.uid, phone, first_name: firstName, last_name: lastName, subscription_status: "trial", trial_started_at: serverTimestamp(), is_banned: false, role: "user", created_at: serverTimestamp() });
+      await set(ref(realtimeDb, `publicProfiles/${credential.user.uid}`), { first_name: firstName, last_name: lastName, phone });
+    } catch {
+      await firebaseSignOut(auth);
+      throw new Error("profile-setup-failed");
+    }
+    return { user: { uid: credential.user.uid } };
+  }, []);
+  const signOut = useCallback(async () => { if (auth) await firebaseSignOut(auth); }, []);
+  const reloadProfile = useCallback(async () => {
+    if (!uid || !realtimeDb) return;
+    const snapshot = await get(ref(realtimeDb, `users/${uid}`));
+    setProfile(snapshot.exists() ? parseProfile(uid, snapshot.val()) : null);
+  }, [uid]);
+  const isAdmin = uid === ADMIN_UID;
+  let access: AuthState["access"] = "locked";
+  let hoursLeft = 0;
+  if (isAdmin) {
+    access = "active";
+  } else if (profile && !profile.is_banned) {
+    const end = profile.subscription_status === "active" ? Date.parse(profile.subscription_until || "") : profile.subscription_status === "trial" ? Date.parse(profile.trial_started_at) + 72 * 60 * 60 * 1000 : NaN;
+    if (end > Date.now()) {
+      access = profile.subscription_status === "active" ? "active" : "trial";
+      hoursLeft = Math.ceil((end - Date.now()) / 3600000);
+    } else if (profile.subscription_status === "pending") access = "pending";
   }
-  return null;
+  const user = useMemo(() => uid ? { id: uid, uid, phone: profile?.phone || "" } : null, [uid, profile?.phone]);
+  const value = useMemo(() => ({ user, profile, isAdmin, loading, access, hoursLeft, signIn, resetPassword, signUp, signOut, reloadProfile }), [user, profile, isAdmin, loading, access, hoursLeft, signIn, resetPassword, signUp, signOut, reloadProfile]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
-
-function clearSession() {
-  if (!isBrowser) return;
-  localStorage.removeItem(SESSION_KEY);
-}
-
-
 
 export function useAuth() {
-  const [user, setUser] = useState<SessionUser | null>(null);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  // Restore session on mount
-  useEffect(() => {
-    let cancelled = false;
-
-    async function restore() {
-      // Session restore via Realtime Database only — admin status is derived
-      // from the stored profile/phone, never from a client-persisted flag.
-      const sessionPhone = readSessionPhone();
-      if (sessionPhone && realtimeDb) {
-        try {
-          const snap = await get(ref(realtimeDb, "users/" + sessionPhone));
-          if (snap.exists()) {
-            const data = snap.val() as UserProfile;
-            if (!cancelled) {
-              setUser({ id: sessionPhone, uid: sessionPhone, phone: sessionPhone });
-              setProfile(data);
-              setIsAdmin(data.role === "admin" || isAdminPhone(sessionPhone));
-            }
-          }
-        } catch (err) {
-          console.error("Error restoring session:", err);
-        }
-      }
-
-      if (!cancelled) setLoading(false);
-    }
-
-    restore();
-    return () => { cancelled = true; };
-  }, []);
-
-  const signIn = useCallback(async (phone: string, password: string, promoCode?: string) => {
-    const normalizedPhone = normalizePhone(phone);
-
-    // Admin login: admin accounts live in the database like regular users.
-    // There is no hardcoded admin password: the stored profile's role decides.
-    if (!realtimeDb) throw new Error("service-unavailable");
-    const snap = await get(ref(realtimeDb, "users/" + normalizedPhone));
-    if (!snap.exists()) {
-      throw new Error("user-not-found");
-    }
-    const data = snap.val() as UserProfile & { password?: string };
-    if (data.password !== password) {
-      throw new Error("wrong-password");
-    }
-
-    // Apply promo code if provided
-    let promoApplied = false;
-    if (promoCode && promoCode.trim()) {
-      const codeKey = promoCode.trim().toUpperCase();
-      const promoSnap = await get(ref(realtimeDb, "promo_codes"));
-      if (promoSnap.exists()) {
-        const allPromos = promoSnap.val() as Record<string, any>;
-        const promoEntry = Object.entries(allPromos).find(([_, v]) => v.code === codeKey);
-        if (promoEntry) {
-          const [promoId, promo] = promoEntry;
-          if (promo.is_active && (promo.uses_count || 0) < (promo.max_uses || 999)) {
-            const days = promo.days_granted || 7;
-            const until = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-            const tier = promo.tier === "showroom" ? "dealer" : "basic";
-            await set(ref(realtimeDb, `users/${normalizedPhone}/subscription_status`), "active");
-            await set(ref(realtimeDb, `users/${normalizedPhone}/subscription_tier`), tier);
-            await set(ref(realtimeDb, `users/${normalizedPhone}/subscription_until`), until);
-            await set(ref(realtimeDb, `promo_codes/${promoId}/uses_count`), (promo.uses_count || 0) + 1);
-            data.subscription_status = "active";
-            data.subscription_tier = tier;
-            data.subscription_until = until;
-            promoApplied = true;
-          }
-        }
-      }
-    }
-
-    const userProfile: UserProfile = {
-      id: normalizedPhone,
-      phone: normalizedPhone,
-      first_name: data.first_name,
-      last_name: data.last_name,
-      subscription_status: data.subscription_status,
-      subscription_tier: data.subscription_tier,
-      subscription_until: data.subscription_until,
-      trial_started_at: data.trial_started_at,
-      is_banned: data.is_banned,
-      role: data.role ?? "user",
-      created_at: data.created_at,
-    };
-
-    setUser({ id: normalizedPhone, uid: normalizedPhone, phone: normalizedPhone });
-    setProfile(userProfile);
-    setIsAdmin(userProfile.role === "admin" || isAdminPhone(normalizedPhone));
-    saveSession(normalizedPhone);
-
-    return { user: { uid: normalizedPhone }, bypass: false, promoApplied };
-  }, []);
-
-  const signUp = useCallback(async (
-    phone: string,
-    password: string,
-    data: { first_name: string; last_name: string },
-    promoCode?: string
-  ) => {
-    const normalizedPhone = normalizePhone(phone);
-
-    // Block admin phone numbers from regular signup
-    if (ADMIN_PHONES.includes(normalizedPhone) || ADMIN_PHONES.includes(phone)) {
-      throw new Error("email-already-in-use");
-    }
-
-    // Check if already registered
-    if (!realtimeDb) throw new Error("service-unavailable");
-    const existing = await get(ref(realtimeDb, "users/" + normalizedPhone));
-    if (existing.exists()) {
-      throw new Error("email-already-in-use");
-    }
-
-    const now = new Date().toISOString();
-
-    // Check promo code if provided
-    let subscriptionStatus: "trial" | "active" = "trial";
-    let subscriptionTier: SubscriptionTier = null;
-    let subscriptionUntil: string = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString();
-    let promoApplied = false;
-
-    if (promoCode && promoCode.trim()) {
-      const codeKey = promoCode.trim().toUpperCase();
-      const promoSnap = await get(ref(realtimeDb, "promo_codes"));
-      if (promoSnap.exists()) {
-        const allPromos = promoSnap.val() as Record<string, any>;
-        const promoEntry = Object.entries(allPromos).find(([_, v]) => v.code === codeKey);
-        if (promoEntry) {
-          const [promoId, promo] = promoEntry;
-          if (promo.is_active && (promo.uses_count || 0) < (promo.max_uses || 999)) {
-            subscriptionStatus = "active";
-            const days = promo.days_granted || 7;
-            subscriptionUntil = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-            subscriptionTier = promo.tier === "showroom" ? "dealer" : "basic";
-            promoApplied = true;
-
-            await set(ref(realtimeDb, `promo_codes/${promoId}/uses_count`), (promo.uses_count || 0) + 1);
-          }
-        }
-      }
-    }
-
-    const userProfile: UserProfile & { password: string } = {
-      id: normalizedPhone,
-      phone: normalizedPhone,
-      first_name: data.first_name,
-      last_name: data.last_name,
-      subscription_status: subscriptionStatus,
-      subscription_tier: subscriptionTier,
-      subscription_until: subscriptionUntil,
-      trial_started_at: now,
-      is_banned: false,
-      role: "user",
-      created_at: now,
-      password,
-    };
-
-    await set(ref(realtimeDb, "users/" + normalizedPhone), userProfile);
-
-    const { password: _pw, ...publicProfile } = userProfile;
-
-    setUser({ id: normalizedPhone, uid: normalizedPhone, phone: normalizedPhone });
-    setProfile(publicProfile);
-    setIsAdmin(false);
-    saveSession(normalizedPhone);
-
-    return { user: { uid: normalizedPhone }, promoApplied };
-  }, []);
-
-  const signOut = useCallback(async () => {
-    clearSession();
-    setUser(null);
-    setProfile(null);
-    setIsAdmin(false);
-  }, []);
-
-  const reloadProfile = useCallback(async () => {
-    if (!user) return;
-    if (isAdmin || !realtimeDb) return;
-    try {
-      const snap = await get(ref(realtimeDb, "users/" + user.phone));
-      if (snap.exists()) {
-        const data = snap.val() as UserProfile;
-        setProfile(data);
-        setIsAdmin(data.role === "admin" || isAdminPhone(user.phone));
-      }
-    } catch (err) {
-      console.error("Error reloading profile:", err);
-    }
-  }, [user, isAdmin]);
-
-  // Compute access level
-  let access: "trial" | "active" | "pending" | "locked" = "locked";
-  let hoursLeft = 0;
-
-  if (profile) {
-    if (profile.is_banned) {
-      access = "locked";
-    } else if (profile.role === "admin") {
-      access = "active";
-      hoursLeft = 8760;
-    } else if (profile.subscription_status === "active" && profile.subscription_until) {
-      const end = new Date(profile.subscription_until);
-      if (end > new Date()) {
-        access = "active";
-        hoursLeft = Math.ceil((end.getTime() - Date.now()) / (60 * 60 * 1000));
-      } else {
-        access = "locked";
-      }
-    } else if (profile.subscription_status === "pending") {
-      access = "pending";
-    } else if (profile.subscription_status === "trial") {
-      const trialEnd = new Date(profile.trial_started_at);
-      trialEnd.setDate(trialEnd.getDate() + 3);
-      if (trialEnd > new Date()) {
-        access = "trial";
-        hoursLeft = Math.ceil((trialEnd.getTime() - Date.now()) / (60 * 60 * 1000));
-      } else {
-        access = "locked";
-      }
-    } else if (profile.subscription_status === "expired") {
-      // Expired accounts stay signed in and can browse; paid features stay
-      // gated. "expired" is treated like a lapsed trial, not a banned account.
-      access = "locked";
-    }
-  }
-
-  return {
-    user,
-    profile,
-    isAdmin,
-    loading,
-    signIn,
-    signUp,
-    signOut,
-    access,
-    hoursLeft,
-    reloadProfile,
-  };
+  const context = useContext(AuthContext);
+  if (!context) throw new Error("useAuth must be used within AuthProvider");
+  return context;
 }

@@ -71,7 +71,7 @@ function EditListing() {
   if (!user) return <div className="py-24 text-center text-muted-foreground">Sign in required.</div>;
   if (!vehicle) return <div className="py-24 text-center text-muted-foreground">Not found.</div>;
 
-  const isOwner = vehicle.sellerId === user.id || vehicle.seller_id === user.id || vehicle.sellerPhone === user.phone;
+  const isOwner = vehicle.sellerId === user.uid || vehicle.seller_id === user.uid;
   if (!isOwner && !isAdmin) {
     return (
       <div className="py-24 text-center text-muted-foreground">
@@ -82,6 +82,10 @@ function EditListing() {
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAdmin && vehicle.status !== "pending") {
+      toast.error("Only listings awaiting review can be edited. Contact the administrator for changes.");
+      return;
+    }
     setSaving(true);
     try {
       const patch: Record<string, any> = {
@@ -89,8 +93,8 @@ function EditListing() {
         description: f.description,
         phone: f.phone,
         wilaya: f.wilaya,
-        paint_condition: f.paint_condition || null,
-        documents_status: f.documents_status || null,
+        paint_condition: f.paint_condition,
+        documents_status: f.documents_status,
       };
       if (vehicle.price_type === "fixed") patch.fixed_price = f.fixed_price;
       else patch.starting_price = f.starting_price;
@@ -133,6 +137,7 @@ function EditListing() {
         </Button>
       </div>
 
+      {!isAdmin && vehicle.status !== "pending" && <p className="mb-4 text-sm text-muted-foreground">لا يمكن تعديل الإعلان بعد مراجعته. تواصل مع الإدارة لإجراء تغييرات.</p>}
       <form onSubmit={save} className="premium-card rounded-2xl p-6 space-y-5">
         <Field label="Model">
           <Input className="bg-charcoal" value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} />
@@ -208,7 +213,7 @@ function EditListing() {
           />
         </Field>
 
-        <Button variant="gold" type="submit" disabled={saving} className="w-full h-12">
+        <Button variant="gold" type="submit" disabled={saving || (!isAdmin && vehicle.status !== "pending")} className="w-full h-12">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save Changes
         </Button>
       </form>

@@ -22,7 +22,7 @@ export function NotificationBell() {
   const load = useCallback(() => {
     if (!user || !realtimeDb) return;
 
-    const userNotifRef = ref(realtimeDb, `users/${user.phone}/notifications`);
+    const userNotifRef = ref(realtimeDb, `users/${user.uid}/notifications`);
     const broadcastRef = ref(realtimeDb, "broadcasts");
 
     const userUnsub = onValue(userNotifRef, (snap) => {
@@ -81,13 +81,13 @@ export function NotificationBell() {
   const markAllRead = async () => {
     if (!user || !realtimeDb) return;
     try {
-      const userNotifRef = ref(realtimeDb, `users/${user.phone}/notifications`);
+      const userNotifRef = ref(realtimeDb, `users/${user.uid}/notifications`);
       const snap = await get(userNotifRef);
       if (snap.exists()) {
         const data = snap.val() as Record<string, any>;
         for (const [id, n] of Object.entries(data)) {
           if (!n.read) {
-            await update(ref(realtimeDb, `users/${user.phone}/notifications/${id}`), { read: true });
+            await update(ref(realtimeDb, `users/${user.uid}/notifications/${id}`), { read: true });
           }
         }
       }
