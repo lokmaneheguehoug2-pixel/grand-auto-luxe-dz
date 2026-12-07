@@ -11,12 +11,37 @@ export const Route = createFileRoute("/plans")({
   component: PlansPage,
 });
 
-// The two authorized monthly subscription plans.
+// The authorized plans per the official spec.
+// planId matches checkout + admin ACTIVATION_PLANS ids.
 const PLANS = [
   {
+    id: "free",
+    planId: null,
+    name: "المجانية",
+    nameEn: "FREE",
+    period: "دائم",
+    periodEn: "Forever",
+    icon: Check,
+    price: 0,
+    features: [
+      "إعلانان نشطان كحد أقصى",
+      "ريل واحد شهرياً",
+      "تصفح وابحث عن السيارات",
+      "التواصل مع البائعين",
+    ],
+    featuresEn: [
+      "Up to 2 active listings",
+      "1 reel per month",
+      "Browse and search vehicles",
+      "Contact sellers",
+    ],
+    popular: false,
+  },
+  {
     id: "individual-monthly",
-    name: "خطة فردية",
-    nameEn: "Individual Plan",
+    planId: "individual-monthly",
+    name: "برو فردية",
+    nameEn: "Individual Pro",
     period: "شهري",
     periodEn: "Monthly",
     icon: Zap,
@@ -37,8 +62,9 @@ const PLANS = [
   },
   {
     id: "individual-yearly",
-    name: "خطة فردية",
-    nameEn: "Individual Plan",
+    planId: "individual-yearly",
+    name: "برو فردية",
+    nameEn: "Individual Pro",
     period: "سنوي",
     periodEn: "Yearly",
     icon: Zap,
@@ -49,8 +75,9 @@ const PLANS = [
   },
   {
     id: "showroom-monthly",
-    name: "خطة معرض",
-    nameEn: "Showroom Plan",
+    planId: "showroom-monthly",
+    name: "برو معرض",
+    nameEn: "Showroom Pro",
     period: "شهري",
     periodEn: "Monthly",
     icon: Building2,
@@ -75,8 +102,9 @@ const PLANS = [
   },
   {
     id: "showroom-yearly",
-    name: "خطة معرض",
-    nameEn: "Showroom Plan",
+    planId: "showroom-yearly",
+    name: "برو معرض",
+    nameEn: "Showroom Pro",
     period: "سنوي",
     periodEn: "Yearly",
     icon: Building2,
@@ -85,7 +113,6 @@ const PLANS = [
     featuresEn: ["Dedicated showroom profile", "Manage showroom inventory", "Verification only after admin review", "Save 5,000 DZD"],
     popular: false,
   },
-
 ];
 
 // CCP Payment Details
@@ -155,10 +182,11 @@ function PlansPage() {
         )}
 
         {/* Plans grid - monthly individual and showroom options */}
-        <div className="grid md:grid-cols-2 gap-4 mb-12">
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mb-12">
           {PLANS.map((plan) => {
             const Icon = plan.icon;
             const isYearly = plan.id.endsWith("-yearly");
+            const isFree = plan.id === "free";
 
             return (
               <div
@@ -210,7 +238,7 @@ function PlansPage() {
 
                   {/* Features */}
                   <ul className="space-y-2 mb-5 text-xs">
-                    {plan.features.slice(0, 5).map((f, i) => (
+                    {plan.features.map((f, i) => (
                       <li key={i} className="flex items-center gap-2">
                         <Check className="h-3 w-3 text-gold shrink-0" />
                         <span className="text-white/80">{f}</span>
@@ -219,16 +247,26 @@ function PlansPage() {
                   </ul>
 
                   {/* CTA */}
-                  <Button
-                    variant={plan.popular ? "gold" : "outline"}
-                    className={`w-full h-10 text-sm ${
-                      !plan.popular ? "border-gold/50 text-gold hover:bg-gold/10" : ""
-                    }`}
-                    onClick={() => handleSelectPlan(plan.id)}
-                  >
-                    <Sparkles className="h-3 w-3 mr-1" />
-                    اختر الخطة
-                  </Button>
+                  {isFree ? (
+                    <Button
+                      variant="outline"
+                      className="w-full h-10 text-sm border-white/20 text-white/70"
+                      disabled
+                    >
+                      الخطة الحالية الافتراضية
+                    </Button>
+                  ) : (
+                    <Button
+                      variant={plan.popular ? "gold" : "outline"}
+                      className={`w-full h-10 text-sm ${
+                        !plan.popular ? "border-gold/50 text-gold hover:bg-gold/10" : ""
+                      }`}
+                      onClick={() => handleSelectPlan(plan.id)}
+                    >
+                      <Sparkles className="h-3 w-3 mr-1" />
+                      اختر الخطة
+                    </Button>
+                  )}
                 </div>
               </div>
             );

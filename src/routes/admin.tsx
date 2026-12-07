@@ -29,7 +29,7 @@ type FirebaseUser = {
   first_name: string;
   last_name: string;
   subscription_status: "trial" | "active" | "pending" | "locked" | "expired";
-  subscription_tier: "basic" | "pro" | "dealer" | null;
+  subscription_tier: "individual" | "showroom" | "basic" | "pro" | "dealer" | null;
   subscription_until: string | null;
   subscription_start_date?: string | null;
   trial_started_at: string;

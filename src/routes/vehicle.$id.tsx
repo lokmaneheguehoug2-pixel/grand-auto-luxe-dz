@@ -59,6 +59,8 @@ type Vehicle = {
   description?: string;
   engine_type?: string;
   views?: number;
+  previous_price?: number | null;
+  [key: string]: unknown;
 };
 
 type OwnerProfile = {
@@ -344,16 +346,18 @@ function VehicleDetail() {
         if (cancelled) return;
         if (error || !data) { setVehicleLoadError(true); setV(null); return; }
         setVehicleLoadError(false);
+        const row = data as Record<string, any>;
         setV({
-          ...(data as Record<string, any>), id,
-          brand: data.brand || "Unknown", model: data.model || "", year: data.year || 0,
-          mileage: data.mileage ?? 0, fuel_type: data.fuel_type || "N/A", transmission: data.transmission || "N/A",
-          wilaya: data.wilaya || "N/A", phone: data.phone || "", sellerPhone: data.seller_phone || data.sellerPhone || "",
-          sellerId: data.seller_id || data.sellerId || "", images: normalizeVehicleImages(data),
-          video_url: data.video_url || null, fixed_price: data.fixed_price ?? null, starting_price: data.starting_price ?? null,
-          current_highest_bid: data.current_highest_bid ?? null, current_highest_bidder: data.current_highest_bidder ?? null,
-          auction_ends_at: data.auction_ends_at ?? null, status: data.status || "active",
-        });
+          ...row, id,
+          brand: row.brand || "Unknown", model: row.model || "", year: row.year || 0,
+          mileage: row.mileage ?? 0, fuel_type: row.fuel_type || "N/A", transmission: row.transmission || "N/A",
+          wilaya: row.wilaya || "N/A", phone: row.phone || "", sellerPhone: row.seller_phone || row.sellerPhone || "",
+          sellerId: row.seller_id || row.sellerId || "", images: normalizeVehicleImages(row),
+          video_url: row.video_url || null, fixed_price: row.fixed_price ?? null, starting_price: row.starting_price ?? null,
+          current_highest_bid: row.current_highest_bid ?? null, current_highest_bidder: row.current_highest_bidder ?? null,
+          auction_ends_at: row.auction_ends_at ?? null, status: row.status || "active",
+          price_type: row.price_type === "auction" ? "auction" : "fixed",
+        } as Vehicle);
       };
       void loadFromFirebase();
       return () => { cancelled = true; };
@@ -403,7 +407,8 @@ function VehicleDetail() {
             current_highest_bidder: data.current_highest_bidder ?? null,
             auction_ends_at: data.auction_ends_at ?? null,
             status: data.status || "active",
-          });
+            price_type: data.price_type === "auction" ? "auction" : "fixed",
+          } as Vehicle);
         } else setV(null);
       } catch (err) {
         console.error("Error loading vehicle:", err);
@@ -557,21 +562,27 @@ function VehicleDetail() {
       {/* Gallery */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6">
         {gallery.length > 0 ? (
-          <Carousel className="w-full">
+          <>
+          <Carousel className="w-full" opts={{ loop: gallery.length > 1 }}>
             <CarouselContent>
               {gallery.map((url, i) => (
                 <CarouselItem key={`${url}-${i}`}>
-                  <img
-                    src={url}
-                    alt={`${v.brand} ${v.model} ${i + 1}`}
-                    className="w-full aspect-[4/3] object-contain rounded-xl bg-charcoal"
-                    onError={(event) => {
-                      const image = event.currentTarget;
-                      if (image.dataset.fallbackApplied === "true") return;
-                      image.dataset.fallbackApplied = "true";
-                      image.src = fallbackImage;
-                    }}
-                  />
+                  <div className="relative">
+                    <img
+                      src={url}
+                      alt={`${v.brand} ${v.model} — صورة ${i + 1} من ${gallery.length}`}
+                      className="w-full aspect-[4/3] object-contain rounded-xl bg-charcoal"
+                      onError={(event) => {
+                        const image = event.currentTarget;
+                        if (image.dataset.fallbackApplied === "true") return;
+                        image.dataset.fallbackApplied = "true";
+                        image.src = fallbackImage;
+                      }}
+                    />
+                    <div className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] text-white">
+                      {i + 1} / {gallery.length}
+                    </div>
+                  </div>
                 </CarouselItem>
               ))}
             </CarouselContent>
@@ -582,6 +593,38 @@ function VehicleDetail() {
               </>
             )}
           </Carousel>
+          {gallery.length > 1 && (
+            <div className="mt-2 grid grid-cols-5 gap-1.5 sm:gap-2">
+              {gallery.map((url, i) => (
+                <button
+                  key={`thumb-${url}-${i}`}
+                  type="button"
+                  onClick={(event) => {
+                    const carousel = (event.currentTarget as HTMLElement).closest("[data-carousel-root]") as HTMLElement | null;
+                    if (carousel) {
+                      carousel.querySelectorAll<HTMLElement>("[data-carousel-item]")[i]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+                    }
+                  }}
+                  className="overflow-hidden rounded-md border border-transparent hover:border-gold/60 focus:border-gold transition"
+                  aria-label={`صورة ${i + 1}`}
+                >
+                  <img
+                    src={url}
+                    alt=""
+                    className="aspect-square w-full object-cover"
+                    loading="lazy"
+                    onError={(event) => {
+                      const image = event.currentTarget;
+                      if (image.dataset.fallbackApplied === "true") return;
+                      image.dataset.fallbackApplied = "true";
+                      image.src = fallbackImage;
+                    }}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+          </>
         ) : (
           <div className="w-full aspect-[4/3] bg-charcoal rounded-xl grid place-items-center">
             <img src="/my-logo.png.PNG" alt="No image" className="h-24 w-24 opacity-30" />
@@ -808,10 +851,10 @@ function VehicleDetail() {
         {/* Appointments */}
         {user && !isSeller && access === "active" && (
           <AppointmentBooking
-            vehicleId={v.id}
-            vehicleTitle={`${v.brand} ${v.model} (${v.year})`}
+            vehicleName={`${v.brand} ${v.model} (${v.year})`}
             sellerId={v.sellerId}
             sellerPhone={v.sellerPhone}
+            vehicleId={v.id}
           />
         )}
 

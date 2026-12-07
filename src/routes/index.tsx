@@ -34,10 +34,10 @@ export const Route = createFileRoute("/")({
 
 type Vehicle = {
   id: string;
-  brand: string;
-  model: string;
   title?: string;
   description?: string;
+  brand: string;
+  model: string;
   year: number;
   mileage: number;
   fuel_type: string;
@@ -267,8 +267,24 @@ function HomeContent() {
   const [commentSubmitting, setCommentSubmitting] = useState(false);
   const [comments, setComments] = useState<Record<string, FeedComment[]>>({});
   const shuffleSeed = useRef<string>("");
+  const feedSettledRef = useRef(true);
 
   useEffect(() => {
+
+    // Safety net: never leave the feed skeleton hanging if Firebase connects
+    // but neither a value nor an error event settles within 12 seconds.
+    feedSettledRef.current = false;
+    const feedTimeoutId = window.setTimeout(() => {
+      if (!feedSettledRef.current) {
+        setVehicles([]);
+        setVehiclesError(true);
+        setLoading(false);
+      }
+    }, 12000);
+    const markFeedSettled = () => {
+      feedSettledRef.current = true;
+      window.clearTimeout(feedTimeoutId);
+    };
 
     const handleSnapshot = (data: unknown) => {
       try {
@@ -283,7 +299,7 @@ function HomeContent() {
           if (!value || typeof value !== "object") return;
           if (Array.isArray(value)) { value.forEach((item, index) => collectRows(item, String(index))); return; }
           const record = value as Record<string, unknown>;
-          const looksLikeVehicle = ["brand", "model", "make", "title", "price", "fixed_price", "photos", "images", "image_urls", "image", "imageUrl"].some((key) => key in record);
+          const looksLikeVehicle = ["brand", "model", "make", "title", "price", "fixed_price", "photos", "images", "image_urls", "image", "imageUrl", "description", "vehicle_title"].some((key) => key in record);
           if (looksLikeVehicle) rows.push({ ...record, id: record.id ?? fallbackId });
           else Object.entries(record).forEach(([id, child]) => collectRows(child, id));
         };
@@ -297,10 +313,10 @@ function HomeContent() {
             const videoUrl = typeof v.video_url === "string" && v.video_url.length > 0 ? v.video_url : null;
             return {
               id,
+              title: typeof v.title === "string" && v.title.trim() ? v.title : typeof v.vehicle_title === "string" && v.vehicle_title.trim() ? v.vehicle_title : undefined,
+              description: typeof v.description === "string" && v.description.trim() ? v.description : undefined,
               brand: typeof v.brand === "string" ? v.brand : typeof v.make === "string" ? v.make : "Unknown",
               model: typeof v.model === "string" ? v.model : typeof v.name === "string" ? v.name : "Vehicle",
-              title: typeof v.title === "string" ? v.title : undefined,
-              description: typeof v.description === "string" ? v.description : undefined,
               year: Number.isFinite(Number(v.year)) ? Number(v.year) : 0,
               mileage: Number.isFinite(Number(v.mileage)) ? Number(v.mileage) : 0,
               fuel_type: typeof v.fuel_type === "string" ? v.fuel_type : "Unknown",
@@ -345,6 +361,7 @@ function HomeContent() {
         setVehiclesError(true);
         setVehicles([]);
       } finally {
+        markFeedSettled();
         setLoading(false);
       }
     };
@@ -377,10 +394,10 @@ function HomeContent() {
           console.warn("[v0] Firebase sign-in failed", error);
           if (cancelled) return;
           void loadRestVehicles().then((loaded) => {
-            if (!loaded && !cancelled) { setVehiclesError(true); setLoading(false); }
+            if (!loaded && !cancelled) { markFeedSettled(); setVehiclesError(true); setLoading(false); }
           });
         });
-      return () => { cancelled = true; };
+      return () => { cancelled = true; window.clearTimeout(feedTimeoutId); };
     }
 
     const currentActorId = firebaseAuth?.currentUser?.uid;
@@ -403,20 +420,21 @@ function HomeContent() {
               console.warn("[v0] Firebase REST fallback failed", error);
             }
           }
-          if (!cancelled) { setVehicles([]); setVehiclesError(true); setLoading(false); }
+          if (!cancelled) { markFeedSettled(); setVehicles([]); setVehiclesError(true); setLoading(false); }
           return;
         }
         const { data, error } = await client.from("vehicles").select("*").in("status", ["active", "sold"]).order("created_at", { ascending: false });
         if (cancelled) return;
         if (error) {
           console.warn("[v0] Firebase vehicle feed unavailable", error.message);
+          markFeedSettled();
           setVehicles([]); setVehiclesError(true); setLoading(false);
           return;
         }
         handleSnapshot(data ?? []);
       };
       void loadFromFirebase();
-      return () => { cancelled = true; };
+      return () => { cancelled = true; window.clearTimeout(feedTimeoutId); };
     }
   const database = realtimeDb;
   if (!database) return;
@@ -469,7 +487,7 @@ function HomeContent() {
     onValue(vehiclesRef, handleValue, handleError);
     return () => off(vehiclesRef, "value", handleValue);
   });
-  return () => { cancelled = true; handles.forEach((unsubscribe) => unsubscribe()); };
+  return () => { cancelled = true; window.clearTimeout(feedTimeoutId); handles.forEach((unsubscribe) => unsubscribe()); };
   }, [vehiclesRetryKey, firebaseActorId, localPinned]);
 
   const loadLikes = useCallback(async () => {
@@ -979,7 +997,8 @@ function VehicleCard({ vehicle: v, allVehicles, likeInfo, isFavorite, viewCount,
       </div>
 
       <div className="p-2.5 sm:p-3">
-        <Link to="/vehicle/$id" params={{ id: v.id }} onClick={onView} className="mb-1 block text-xs font-medium sm:text-sm">{v.title || `${v.brand} ${v.model}${v.year ? ` (${v.year})` : ""}`}</Link>
+          <Link to="/vehicle/$id" params={{ id: v.id }} onClick={onView} className="mb-1 block truncate text-xs font-medium sm:text-sm">{v.title?.trim() || `${v.brand} ${v.model}${v.year ? ` (${v.year})` : ""}`}</Link>
+          {v.description && <p className="mb-1 line-clamp-2 text-[10px] leading-relaxed text-muted-foreground sm:text-xs" dir="auto">{v.description}</p>}
         <div className="mb-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground sm:text-xs"><MapPin className="h-3 w-3 shrink-0" />{v.wilaya}</div>
         <div className="mb-1.5"><DealBadge vehicle={v} allVehicles={allVehicles} /></div>
         {hasPriceDrop ? (
@@ -1079,7 +1098,7 @@ function VehicleReelCard({ vehicle: v, likeInfo, isFavorite, viewCount, commentC
       )}
 
       <div className="pointer-events-none absolute bottom-[4.25rem] left-0 right-0 p-3 text-white">
-        <div className="mb-1 font-display text-base sm:text-lg">{v.brand} {v.model}</div>
+        <div className="mb-1 font-display text-base sm:text-lg">{v.title?.trim() || `${v.brand} ${v.model}`}</div>
         <div className="text-[10px] text-white/70 sm:text-xs">{v.year} · {v.wilaya}</div>
         <div className="mt-1 flex items-baseline gap-1.5"><span className="text-sm text-gold font-display sm:text-base">{formatDZD(price)}</span><span className="text-[9px] text-white/60">{formatDZDArabic(price)}</span></div>
       </div>

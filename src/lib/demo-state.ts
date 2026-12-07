@@ -56,7 +56,7 @@ export function useDemoSet(key: string) {
     ? storedValues.filter((value): value is string => typeof value === "string")
     : EMPTY_VALUES;
   const toggle = useCallback((id: string) => {
-    setValues((current) => {
+    setValues((current: unknown) => {
       const safeCurrent = Array.isArray(current)
         ? current.filter((value): value is string => typeof value === "string")
         : [];
@@ -74,7 +74,7 @@ export function useDemoCounterMap(key: string) {
     ? Object.fromEntries(Object.entries(storedCounts).filter(([, value]) => typeof value === "number" && Number.isFinite(value)))
     : EMPTY_COUNTS;
   const increment = useCallback((id: string, amount = 1) => {
-    setCounts((current) => {
+    setCounts((current: unknown) => {
       const safeCurrent = current && typeof current === "object" && !Array.isArray(current)
         ? current as Record<string, number>
         : {};

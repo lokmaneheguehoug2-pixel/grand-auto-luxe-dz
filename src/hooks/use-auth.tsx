@@ -5,13 +5,14 @@ import { auth, realtimeDb } from "@/lib/firebase";
 
 const ADMIN_UID = "lokmanechaouki";
 
+export type SubscriptionTier = "individual" | "showroom" | "basic" | "pro" | "dealer" | null;
 export type UserProfile = {
   id: string;
   phone: string;
   first_name: string;
   last_name: string;
-  subscription_status: "trial" | "active" | "pending" | "locked";
-  subscription_tier: "basic" | "pro" | "dealer" | null;
+  subscription_status: "trial" | "active" | "pending" | "locked" | "expired";
+  subscription_tier: SubscriptionTier;
   subscription_until: string | null;
   trial_started_at: string;
   is_banned: boolean;
@@ -21,9 +22,7 @@ export type UserProfile = {
   role: "admin" | "user";
   created_at: string;
 };
-
 export type SessionUser = { id: string; uid: string; phone: string };
-
 type AuthState = {
   user: SessionUser | null;
   profile: UserProfile | null;
@@ -62,7 +61,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [uid, setUid] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
-
   useEffect(() => {
     try { window.localStorage.removeItem("gal:session"); } catch { /* Storage may be unavailable. */ }
     if (!auth) { setLoading(false); return; }
@@ -70,11 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribeAuth = onAuthStateChanged(auth, (firebaseUser) => {
       unsubscribeProfile?.();
       setProfile(null);
-      if (!firebaseUser || firebaseUser.isAnonymous) {
-        setUid(null);
-        setLoading(false);
-        return;
-      }
+      if (!firebaseUser || firebaseUser.isAnonymous) { setUid(null); setLoading(false); return; }
       const currentUid = firebaseUser.uid;
       setUid(currentUid);
       if (!realtimeDb) { setLoading(false); return; }
@@ -82,30 +76,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unsubscribeProfile = onValue(ref(realtimeDb, `users/${currentUid}`), (snapshot) => {
         setProfile(snapshot.exists() ? parseProfile(currentUid, snapshot.val()) : null);
         setLoading(false);
-      }, () => {
-        setProfile(null);
-        setLoading(false);
-      });
+      }, () => { setProfile(null); setLoading(false); });
     }, () => { setUid(null); setProfile(null); setLoading(false); });
     return () => { unsubscribeProfile?.(); unsubscribeAuth(); };
   }, []);
-
   const signIn = useCallback(async (email: string, password: string) => {
     if (!auth) throw new Error("service-unavailable");
     const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
     return { user: { uid: credential.user.uid }, isAdmin: credential.user.uid === ADMIN_UID };
   }, []);
-
   const resetPassword = useCallback(async (email: string) => {
     if (!auth) throw new Error("service-unavailable");
-    try {
-      await sendPasswordResetEmail(auth, email.trim());
-    } catch (error: unknown) {
+    try { await sendPasswordResetEmail(auth, email.trim()); } catch (error: unknown) {
       const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
       if (code !== "auth/user-not-found" && code !== "auth/user-disabled") throw error;
     }
   }, []);
-
   const signUp = useCallback(async (email: string, password: string, data: { first_name: string; last_name: string; phone: string }) => {
     if (!auth || !realtimeDb) throw new Error("service-unavailable");
     const firstName = data.first_name.trim();
@@ -115,17 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
     const userRef = ref(realtimeDb, `users/${credential.user.uid}`);
     try {
-      await set(userRef, {
-        id: credential.user.uid,
-        phone,
-        first_name: firstName,
-        last_name: lastName,
-        subscription_status: "trial",
-        trial_started_at: serverTimestamp(),
-        is_banned: false,
-        role: "user",
-        created_at: serverTimestamp(),
-      });
+      await set(userRef, { id: credential.user.uid, phone, first_name: firstName, last_name: lastName, subscription_status: "trial", trial_started_at: serverTimestamp(), is_banned: false, role: "user", created_at: serverTimestamp() });
       await set(ref(realtimeDb, `publicProfiles/${credential.user.uid}`), { first_name: firstName, last_name: lastName, phone });
     } catch {
       await firebaseSignOut(auth);
@@ -133,17 +109,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     return { user: { uid: credential.user.uid } };
   }, []);
-
-  const signOut = useCallback(async () => {
-    if (auth) await firebaseSignOut(auth);
-  }, []);
-
+  const signOut = useCallback(async () => { if (auth) await firebaseSignOut(auth); }, []);
   const reloadProfile = useCallback(async () => {
     if (!uid || !realtimeDb) return;
     const snapshot = await get(ref(realtimeDb, `users/${uid}`));
     setProfile(snapshot.exists() ? parseProfile(uid, snapshot.val()) : null);
   }, [uid]);
-
   const isAdmin = uid === ADMIN_UID;
   let access: AuthState["access"] = "locked";
   let hoursLeft = 0;
@@ -156,7 +127,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hoursLeft = Math.ceil((end - Date.now()) / 3600000);
     } else if (profile.subscription_status === "pending") access = "pending";
   }
-
   const user = useMemo(() => uid ? { id: uid, uid, phone: profile?.phone || "" } : null, [uid, profile?.phone]);
   const value = useMemo(() => ({ user, profile, isAdmin, loading, access, hoursLeft, signIn, resetPassword, signUp, signOut, reloadProfile }), [user, profile, isAdmin, loading, access, hoursLeft, signIn, resetPassword, signUp, signOut, reloadProfile]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

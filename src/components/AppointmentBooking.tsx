@@ -36,7 +36,7 @@ export function AppointmentBooking({ vehicleId, sellerId, sellerPhone, vehicleNa
       if (snap.exists()) setAdminEmail(snap.val());
     }).catch(() => {});
     fetchPlatformSettings().then((data) => {
-      if (data?.appointment_email) setAdminEmail(data.appointment_email);
+      if (data?.appointment_email) setAdminEmail(String(data.appointment_email));
     }).catch(() => {});
   }, []);
 

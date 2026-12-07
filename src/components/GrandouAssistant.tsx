@@ -131,7 +131,7 @@ export function GrandouAssistant() {
             )}
           </div>
 
-          <form onSubmit={(event) => { event.preventDefault(); if (!event.nativeEvent.isComposing) void send(); }} className="border-t border-border/70 p-3">
+          <form onSubmit={(event) => { event.preventDefault(); const native = event.nativeEvent as SubmitEvent & { isComposing?: boolean }; if (!native.isComposing) void send(); }} className="border-t border-border/70 p-3">
             {image && <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground"><img src={image.previewUrl} alt="الصورة المرفقة" className="h-12 w-12 rounded-lg object-cover" /><button type="button" onClick={() => setImage(null)} className="text-gold">إزالة الصورة</button></div>}
             <div className="flex gap-2">
               <input ref={fileInputRef} type="file" accept="image/*" className="sr-only" onChange={(event) => handleImage(event.target.files?.[0])} />

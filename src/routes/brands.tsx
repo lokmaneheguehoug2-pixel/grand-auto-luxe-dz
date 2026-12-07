@@ -227,7 +227,7 @@ function DiscoveryHub() {
     if (!data) return;
     const map: FavoriteData = {};
     for (const row of data) {
-      if (typeof row.vehicle_id === "string") map[row.vehicle_id] = true;
+      if (row && typeof row.vehicle_id === "string") map[row.vehicle_id] = true;
     }
     setFavorites(map);
   }, [userId]);
@@ -239,7 +239,7 @@ function DiscoveryHub() {
     if (!data) return;
     const map: LikeData = {};
     for (const row of data) {
-      if (typeof row.vehicle_id !== "string") continue;
+      if (!row || typeof row.vehicle_id !== "string") continue;
       const current = map[row.vehicle_id] ?? { count: 0, liked: false };
       map[row.vehicle_id] = {
         count: current.count + 1,
@@ -256,7 +256,7 @@ function DiscoveryHub() {
     if (!data) return;
     const map: ViewData = {};
     for (const row of data) {
-      if (typeof row.vehicle_id !== "string") continue;
+      if (!row || typeof row.vehicle_id !== "string") continue;
       map[row.vehicle_id] = (map[row.vehicle_id] ?? 0) + 1;
     }
     setViewData(map);
@@ -516,7 +516,7 @@ function DiscoveryHub() {
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-              {filteredVehicles.filter((v): v is Vehicle => Boolean(v?.id)).map((v) => (
+              {filteredVehicles.filter((v): v is Vehicle => Boolean(v && typeof v === "object" && typeof (v as { id?: unknown }).id === "string")).map((v) => (
                 <DiscoveryVehicleCard
                   key={v.id}
                   vehicle={v}
