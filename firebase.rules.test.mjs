@@ -21,7 +21,7 @@ beforeEach(async () => {
   await env.clearDatabase();
   await env.withSecurityRulesDisabled(async (context) => {
     await context.database().ref().set({
-      users: { buyer: trial(), seller: trial(), stranger: trial(), banned: { ...trial(), is_banned: true }, expired: { ...trial(), trial_started_at: Date.now() - 4 * 86400000 } },
+      users: { lokmanechaouki: { ...trial(), role: "admin" }, buyer: trial(), seller: trial(), stranger: trial(), banned: { ...trial(), is_banned: true }, expired: { ...trial(), trial_started_at: Date.now() - 4 * 86400000 } },
       vehicles: { car: { id: "car", sellerId: "seller", status: "active" }, pending: { ...vehicle("pending"), created_at: Date.now() } },
       messages: { existing: { ...message("existing"), createdAt: Date.now() } },
     });
@@ -39,6 +39,23 @@ test("only a non-anonymous administrator can access private root data", async ()
   await assertSucceeds(auth("lokmanechaouki").ref("users").get());
   await assertFails(auth("stranger").ref("users").get());
   await assertFails(anonymous("lokmanechaouki").ref("users").get());
+});
+
+test("administrator access requires an active administrator record", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.database().ref("users/lokmanechaouki/role").set("user");
+  });
+  await assertFails(auth("lokmanechaouki").ref("users").get());
+  await assertFails(auth("lokmanechaouki").ref("vehicles/pending/status").set("active"));
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.database().ref("users/lokmanechaouki").update({ role: "admin", is_banned: true });
+  });
+  await assertFails(auth("lokmanechaouki").ref("users").get());
+  await assertFails(auth("lokmanechaouki").ref("vehicles/pending/status").set("active"));
+});
+
+test("expired users can still read their own profile", async () => {
+  await assertSucceeds(auth("expired").ref("users/expired").get());
 });
 
 test("messages are visible only to participants with scoped queries", async () => {

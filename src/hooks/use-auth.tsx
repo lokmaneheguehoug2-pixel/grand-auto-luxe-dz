@@ -52,7 +52,7 @@ function parseProfile(uid: string, value: Record<string, unknown>): UserProfile 
     subscription_until: typeof value.subscription_expires_at === "number" && Number.isFinite(value.subscription_expires_at) ? new Date(value.subscription_expires_at).toISOString() : null,
     trial_started_at: dateString(value.trial_started_at),
     is_banned: value.is_banned === true,
-    role: uid === ADMIN_UID ? "admin" : "user",
+    role: uid === ADMIN_UID && value.role === "admin" && value.is_banned !== true ? "admin" : "user",
     created_at: dateString(value.created_at),
   } as UserProfile;
 }
@@ -83,7 +83,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     if (!auth) throw new Error("service-unavailable");
     const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
-    return { user: { uid: credential.user.uid }, isAdmin: credential.user.uid === ADMIN_UID };
+    let isAdmin = false;
+    if (realtimeDb && credential.user.uid === ADMIN_UID) {
+      try {
+        const snapshot = await get(ref(realtimeDb, `users/${credential.user.uid}`));
+        isAdmin = snapshot.exists() && parseProfile(credential.user.uid, snapshot.val()).role === "admin";
+      } catch {
+        // An unavailable profile must never grant administrator access.
+      }
+    }
+    return { user: { uid: credential.user.uid }, isAdmin };
   }, []);
   const resetPassword = useCallback(async (email: string) => {
     if (!auth) throw new Error("service-unavailable");
@@ -115,7 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const snapshot = await get(ref(realtimeDb, `users/${uid}`));
     setProfile(snapshot.exists() ? parseProfile(uid, snapshot.val()) : null);
   }, [uid]);
-  const isAdmin = uid === ADMIN_UID;
+  const isAdmin = uid === ADMIN_UID && profile?.role === "admin";
   let access: AuthState["access"] = "locked";
   let hoursLeft = 0;
   if (isAdmin) {

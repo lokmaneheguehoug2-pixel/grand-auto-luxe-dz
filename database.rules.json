@@ -1,7 +1,7 @@
 {
   "rules": {
-    ".read": "auth != null && auth.uid === 'lokmanechaouki' && auth.token.firebase.sign_in_provider !== 'anonymous'",
-    ".write": "auth != null && auth.uid === 'lokmanechaouki' && auth.token.firebase.sign_in_provider !== 'anonymous'",
+    ".read": "auth != null && auth.uid === 'lokmanechaouki' && auth.token.firebase.sign_in_provider !== 'anonymous' && root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(auth.uid).child('is_banned').val() !== true",
+    ".write": "auth != null && auth.uid === 'lokmanechaouki' && auth.token.firebase.sign_in_provider !== 'anonymous' && root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(auth.uid).child('is_banned').val() !== true",
     "users": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
