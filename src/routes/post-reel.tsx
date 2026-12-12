@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { realtimeDb } from "@/lib/firebase";
-import { push, set, ref as dbRef, get, query, orderByChild, equalTo } from "firebase/database";
+import { push, set, ref as dbRef, get, query, orderByChild, equalTo, serverTimestamp } from "firebase/database";
 import { uploadVideoToCloudinary } from "@/lib/cloudinary";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -181,7 +181,8 @@ function PostReelPage() {
         vehicleId: vehicleId || null,
         likesCount: 0,
         viewsCount: 0,
-        createdAt: new Date().toISOString(),
+        status: "pending",
+        createdAt: serverTimestamp(),
       });
 
       toast.success("تم نشر الريل بنجاح ✨");

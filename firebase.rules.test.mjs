@@ -7,11 +7,12 @@ import "firebase/compat/database";
 let env;
 const projectId = "demo-grand-auto-luxe";
 const timestamp = firebase.database.ServerValue.TIMESTAMP;
-const auth = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: "password" } }).database();
+const auth = (uid, claims = {}) => env.authenticatedContext(uid, { firebase: { sign_in_provider: "password" }, ...claims }).database();
 const anonymous = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).database();
-const trial = () => ({ is_banned: false, subscription_status: "trial", trial_started_at: Date.now() });
+const trial = () => ({ is_banned: false, phone: "0123456789", subscription_status: "trial", trial_started_at: Date.now() });
 const message = (id, senderId = "buyer", recipientId = "seller", vehicleId = "car") => ({ id, senderId, recipientId, vehicleId, body: "Hello", createdAt: timestamp });
 const vehicle = (id = "new-car") => ({ id, sellerId: "seller", brand: "Brand", model: "Model", year: 2020, mileage: 100, fuel_type: "petrol", transmission: "manual", wilaya: "Alger", phone: "0123456789", description: "Nice car", condition: "used", documents_status: "clean", paint_condition: "original", images: ["https://example.com/car.jpg"], price_type: "fixed", fixed_price: 10000, status: "pending", created_at: timestamp });
+const reel = (id = "new-reel", authorId = "seller") => ({ id, authorId, authorPhone: "0123456789", videoUrl: "https://res.cloudinary.com/demo/video/upload/sample.mp4", likesCount: 0, viewsCount: 0, createdAt: timestamp, status: "pending" });
 
 before(async () => {
   env = await initializeTestEnvironment({ projectId, database: { rules: await readFile(new URL("./database.rules.json", import.meta.url), "utf8") } });
@@ -21,7 +22,7 @@ beforeEach(async () => {
   await env.clearDatabase();
   await env.withSecurityRulesDisabled(async (context) => {
     await context.database().ref().set({
-      users: { buyer: trial(), seller: trial(), stranger: trial(), banned: { ...trial(), is_banned: true }, expired: { ...trial(), trial_started_at: Date.now() - 4 * 86400000 } },
+      users: { admin: { ...trial(), role: "admin" }, buyer: trial(), seller: trial(), stranger: trial(), banned: { ...trial(), is_banned: true }, expired: { ...trial(), trial_started_at: Date.now() - 4 * 86400000 } },
       vehicles: { car: { id: "car", sellerId: "seller", status: "active" }, pending: { ...vehicle("pending"), created_at: Date.now() } },
       messages: { existing: { ...message("existing"), createdAt: Date.now() } },
     });
@@ -35,10 +36,52 @@ test("public can read listings, but not messages or private users", async () => 
   await assertFails(db.ref("users/seller").get());
 });
 
+test("reels allow public reads, owner creation and limited owner updates", async () => {
+  const seller = auth("seller");
+  await assertSucceeds(seller.ref("reels/new-reel").set(reel("new-reel", "seller")));
+  await assertSucceeds(seller.ref("reels/new-reel/caption").set("Updated caption"));
+  await assertFails(seller.ref("reels/new-reel/status").set("active"));
+  await assertFails(seller.ref("reels/new-reel/authorId").set("buyer"));
+  await assertFails(seller.ref("reels/new-reel/likesCount").set(500));
+  await assertSucceeds(seller.ref("reels/new-reel/viewsCount").set(1));
+  await assertSucceeds(seller.ref("reels/new-reel/likedBy/seller").set(true));
+  await assertFails(seller.ref("reels/new-reel/likedBy/buyer").set(true));
+  await assertFails(auth("buyer").ref("reels/new-reel").remove());
+  await assertSucceeds(seller.ref("reels/new-reel").remove());
+  await assertSucceeds(env.unauthenticatedContext().database().ref("reels").get());
+  await assertFails(anonymous("seller").ref("reels/anon-reel").set(reel("anon-reel", "seller")));
+  await assertFails(auth("expired").ref("reels/expired-reel").set(reel("expired-reel", "expired")));
+  await assertFails(auth("banned").ref("reels/banned-reel").set(reel("banned-reel", "banned")));
+});
+
+test("admin claim can moderate and delete reels", async () => {
+  await assertSucceeds(auth("admin", { admin: true }).ref("reels/new-reel").set(reel("new-reel", "seller")));
+  await assertSucceeds(auth("admin", { admin: true }).ref("reels/new-reel/status").set("active"));
+  await assertSucceeds(auth("admin", { admin: true }).ref("reels/new-reel").remove());
+  await assertFails(auth("admin").ref("reels/new-reel/status").set("active"));
+});
+
 test("only a non-anonymous administrator can access private root data", async () => {
-  await assertSucceeds(auth("lokmanechaouki").ref("users").get());
+  await assertSucceeds(auth("admin", { admin: true }).ref("users").get());
   await assertFails(auth("stranger").ref("users").get());
-  await assertFails(anonymous("lokmanechaouki").ref("users").get());
+  await assertFails(anonymous("admin").ref("users").get());
+});
+
+test("administrator access requires an active administrator record", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.database().ref("users/admin/role").set("user");
+  });
+  await assertFails(auth("admin", { admin: true }).ref("users").get());
+  await assertFails(auth("admin", { admin: true }).ref("vehicles/pending/status").set("active"));
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.database().ref("users/admin").update({ role: "admin", is_banned: true });
+  });
+  await assertFails(auth("admin", { admin: true }).ref("users").get());
+  await assertFails(auth("admin", { admin: true }).ref("vehicles/pending/status").set("active"));
+});
+
+test("expired users can still read their own profile", async () => {
+  await assertSucceeds(auth("expired").ref("users/expired").get());
 });
 
 test("messages are visible only to participants with scoped queries", async () => {
@@ -82,6 +125,8 @@ test("eligible owners can create and edit pending listings, not grant moderation
   const seller = auth("seller");
   await assertSucceeds(seller.ref("vehicles/new-car").set(vehicle()));
   await assertSucceeds(seller.ref("vehicles/new-car/model").set("Updated model"));
+  await assertSucceeds(seller.ref("vehicles/new-car/starting_price").set(12000));
+  await assertSucceeds(seller.ref("vehicles/new-car/starting_price").set(12000));
   await assertFails(seller.ref("vehicles/new-car/status").set("active"));
   await assertFails(seller.ref("vehicles/new-car/sellerId").set("buyer"));
   await assertFails(seller.ref("vehicles/new-car/isPinned").set(true));
@@ -113,6 +158,6 @@ test("user cannot change role, ban or subscription and admin can moderate", asyn
   await assertFails(seller.ref("users/seller/role").set("admin"));
   await assertFails(seller.ref("users/seller/is_banned").set(false));
   await assertFails(seller.ref("users/seller/subscription_status").set("active"));
-  await assertSucceeds(auth("lokmanechaouki").ref("vehicles/pending/status").set("active"));
+  await assertSucceeds(auth("admin", { admin: true }).ref("vehicles/pending/status").set("active"));
   await assertFails(auth("stranger").ref("vehicles/pending/status").set("active"));
 });

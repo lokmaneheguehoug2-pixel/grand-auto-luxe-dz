@@ -363,7 +363,7 @@ function UsersManagementTab() {
   };
 
   const deleteUser = async (user: FirebaseUser) => {
-    if (user.id === "lokmanechaouki") { toast.error("Cannot delete admin account"); return; }
+    if (user.role === "admin") { toast.error("Cannot delete admin account"); return; }
     if (!confirm(`Delete the database profile for ${user.first_name} ${user.last_name}? This does not delete their Firebase Authentication account.`)) return;
     try {
       await remove(ref(realtimeDb, `users/${user.id}`));
