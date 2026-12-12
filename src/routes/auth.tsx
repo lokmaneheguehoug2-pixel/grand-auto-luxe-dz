@@ -18,88 +18,115 @@ type Lang = "ar" | "en" | "fr";
 const TRANSLATIONS: Record<Lang, Record<string, string>> = {
   ar: {
     title: "الدخول إلى سوق السيارات الفاخرة الجزائري.",
-    subtitle: "اكتشف إعلانات السيارات وتواصل مباشرة مع البائعين في مختلف ولايات الجزائر.",
+    subtitle:
+      "اكتشف إعلانات السيارات وتواصل مباشرة مع البائعين في مختلف ولايات الجزائر.",
     membership: "العضوية",
     signin: "تسجيل الدخول",
     signup: "إنشاء حساب",
     phone: "رقم الهاتف",
     email: "البريد الإلكتروني",
+    loginIdentifier: "رقم الهاتف أو البريد الإلكتروني",
     password: "كلمة السر",
     forgotPassword: "نسيت كلمة السر؟",
     resetTitle: "استعادة كلمة السر",
-    resetDescription: "أدخل بريدك الإلكتروني للحصول على رابط إعادة تعيين كلمة السر.",
+    resetDescription:
+      "أدخل بريدك الإلكتروني للحصول على رابط إعادة تعيين كلمة السر.",
     sendReset: "إرسال رابط الاستعادة",
-    resetSent: "إذا كان هناك حساب مرتبط بهذا البريد، ستصلك رسالة تحتوي على رابط الاستعادة. تحقق من البريد غير المرغوب فيه أيضاً.",
+    resetSent:
+      "إذا كان هناك حساب مرتبط بهذا البريد، ستصلك رسالة تحتوي على رابط الاستعادة. تحقق من البريد غير المرغوب فيه أيضاً.",
     resetError: "تعذر إرسال الطلب الآن. حاول مرة أخرى لاحقاً.",
     backToSignIn: "العودة إلى تسجيل الدخول",
     firstName: "الاسم",
     lastName: "اللقب",
     invalid: "البريد الإلكتروني أو كلمة السر غير صحيحة.",
-    alreadyRegistered: "تعذر إنشاء الحساب. تحقق من البيانات أو جرّب تسجيل الدخول.",
-    profileFailed: "تم إنشاء حساب الدخول، لكن تعذر إعداد الملف. تواصل مع الإدارة قبل المتابعة.",
+    alreadyRegistered:
+      "تعذر إنشاء الحساب. تحقق من البيانات أو جرّب تسجيل الدخول.",
+    profileFailed:
+      "تم إنشاء حساب الدخول، لكن تعذر إعداد الملف. تواصل مع الإدارة قبل المتابعة.",
     startTrial: "ابدأ تجربة مجانية 3 أيام",
     trialNote: "باستمرارك، توافق على الشروط. التجربة صالحة 72 ساعة.",
     welcome: "مرحباً بعودتك.",
     welcomeNew: "مرحباً بك في GRAND Auto Luxe. بدأت تجربتك المجانية.",
     adminAccess: "تم منح صلاحيات المدير.",
-    legacyNotice: "الحسابات القديمة تتطلب التحقق من الملكية لاستعادة بياناتها؛ لا يُربط الحساب برقم الهاتف تلقائيًا."
+    legacyNotice:
+      "يمكنك تسجيل الدخول بحسابك السابق باستخدام رقم الهاتف وكلمة السر المعتادة.",
   },
   en: {
     title: "Enter the premium Algerian auto market.",
-    subtitle: "Browse vehicle listings and contact sellers directly across Algeria.",
+    subtitle:
+      "Browse vehicle listings and contact sellers directly across Algeria.",
     membership: "Membership",
     signin: "Sign In",
     signup: "Create Account",
     phone: "Phone Number",
     email: "Email address",
+    loginIdentifier: "Phone number or email",
     password: "Password",
     forgotPassword: "Forgot password?",
     resetTitle: "Reset your password",
-    resetDescription: "Enter your email address and we’ll send you a password reset link.",
+    resetDescription:
+      "Enter your email address and we’ll send you a password reset link.",
     sendReset: "Send reset link",
-    resetSent: "If an account exists for this email, you’ll receive a reset link. Please check your spam folder too.",
-    resetError: "Unable to process your request right now. Please try again later.",
+    resetSent:
+      "If an account exists for this email, you’ll receive a reset link. Please check your spam folder too.",
+    resetError:
+      "Unable to process your request right now. Please try again later.",
     backToSignIn: "Back to sign in",
     firstName: "First Name",
     lastName: "Last Name",
     invalid: "Invalid email address or password.",
-    alreadyRegistered: "Unable to create account. Check your details or try signing in.",
-    profileFailed: "Your sign-in account was created, but its profile could not be set up. Contact the administrator before continuing.",
+    alreadyRegistered:
+      "Unable to create account. Check your details or try signing in.",
+    profileFailed:
+      "Your sign-in account was created, but its profile could not be set up. Contact the administrator before continuing.",
     startTrial: "Start 3-Day Free Trial",
-    trialNote: "By signing up you agree to our terms. Trial valid for 72 hours.",
+    trialNote:
+      "By signing up you agree to our terms. Trial valid for 72 hours.",
     welcome: "Welcome back.",
-    welcomeNew: "Welcome to GRAND Auto Luxe. Your 3-day free trial has started.",
+    welcomeNew:
+      "Welcome to GRAND Auto Luxe. Your 3-day free trial has started.",
     adminAccess: "Admin access granted.",
-    legacyNotice: "Existing accounts require ownership verification to recover their data; phone numbers are not linked automatically."
+    legacyNotice:
+      "Sign in to your existing account with your phone number and usual password.",
   },
   fr: {
     title: "Accédez au marché automobile algérien premium.",
-    subtitle: "Parcourez les annonces de véhicules et contactez directement les vendeurs en Algérie.",
+    subtitle:
+      "Parcourez les annonces de véhicules et contactez directement les vendeurs en Algérie.",
     membership: "Adhésion",
     signin: "Connexion",
     signup: "Créer un compte",
     phone: "Numéro de téléphone",
     email: "Adresse e-mail",
+    loginIdentifier: "Téléphone ou adresse e-mail",
     password: "Mot de passe",
     forgotPassword: "Mot de passe oublié ?",
     resetTitle: "Réinitialiser le mot de passe",
-    resetDescription: "Saisissez votre adresse e-mail pour recevoir un lien de réinitialisation.",
+    resetDescription:
+      "Saisissez votre adresse e-mail pour recevoir un lien de réinitialisation.",
     sendReset: "Envoyer le lien",
-    resetSent: "Si un compte existe pour cette adresse, vous recevrez un lien. Vérifiez aussi vos courriers indésirables.",
-    resetError: "Impossible de traiter votre demande pour le moment. Veuillez réessayer plus tard.",
+    resetSent:
+      "Si un compte existe pour cette adresse, vous recevrez un lien. Vérifiez aussi vos courriers indésirables.",
+    resetError:
+      "Impossible de traiter votre demande pour le moment. Veuillez réessayer plus tard.",
     backToSignIn: "Retour à la connexion",
     firstName: "Prénom",
     lastName: "Nom",
     invalid: "Adresse e-mail ou mot de passe invalide.",
-    alreadyRegistered: "Impossible de créer le compte. Vérifiez vos informations ou connectez-vous.",
-    profileFailed: "Votre compte a été créé, mais son profil n’a pas pu être configuré. Contactez l’administrateur avant de continuer.",
+    alreadyRegistered:
+      "Impossible de créer le compte. Vérifiez vos informations ou connectez-vous.",
+    profileFailed:
+      "Votre compte a été créé, mais son profil n’a pas pu être configuré. Contactez l’administrateur avant de continuer.",
     startTrial: "Commencer l'essai gratuit de 3 jours",
-    trialNote: "En vous inscrivant, vous acceptez les termes. Essai valable 72h.",
+    trialNote:
+      "En vous inscrivant, vous acceptez les termes. Essai valable 72h.",
     welcome: "Bienvenue.",
-    welcomeNew: "Bienvenue sur GRAND Auto Luxe. Votre essai gratuit de 3 jours a commencé.",
+    welcomeNew:
+      "Bienvenue sur GRAND Auto Luxe. Votre essai gratuit de 3 jours a commencé.",
     adminAccess: "Accès administrateur accordé.",
-    legacyNotice: "Les anciens comptes nécessitent une vérification de propriété ; les numéros de téléphone ne sont pas liés automatiquement."
-  }
+    legacyNotice:
+      "Connectez-vous à votre ancien compte avec votre numéro et votre mot de passe habituel.",
+  },
 };
 
 function AuthPage() {
@@ -112,15 +139,29 @@ function AuthPage() {
       <div className="relative hidden lg:flex flex-col justify-between p-12 bg-charcoal overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(212,175,55,0.25),transparent_50%)]" />
         <Link to="/" className="relative flex items-center gap-3">
-          <img src="/my-logo.png.PNG" alt="GRAND Auto Luxe" className="h-12 w-12 rounded-lg object-contain" />
-          <div className="font-display text-xl"><span className="gold-text">GRAND Auto Luxe</span></div>
+          <img
+            src="/my-logo.png.PNG"
+            alt="GRAND Auto Luxe"
+            className="h-12 w-12 rounded-lg object-contain"
+          />
+          <div className="font-display text-xl">
+            <span className="gold-text">GRAND Auto Luxe</span>
+          </div>
         </Link>
         <div className="relative">
-          <div className="text-xs uppercase tracking-[0.3em] text-gold mb-4">{t.membership}</div>
-          <h1 className="font-display text-5xl leading-tight mb-4">{t.title.split("premium")[0]}<span className="gold-text">premium</span>{t.title.split("premium")[1]}</h1>
+          <div className="text-xs uppercase tracking-[0.3em] text-gold mb-4">
+            {t.membership}
+          </div>
+          <h1 className="font-display text-5xl leading-tight mb-4">
+            {t.title.split("premium")[0]}
+            <span className="gold-text">premium</span>
+            {t.title.split("premium")[1]}
+          </h1>
           <p className="text-muted-foreground max-w-md">{t.subtitle}</p>
         </div>
-        <div className="relative text-xs text-muted-foreground">Vehicles only · No real estate · No electronics</div>
+        <div className="relative text-xs text-muted-foreground">
+          Vehicles only · No real estate · No electronics
+        </div>
       </div>
       <div className="flex flex-col items-center justify-center p-6 sm:p-12">
         <div className="flex items-center justify-end w-full max-w-md mb-6">
@@ -140,11 +181,25 @@ function AuthPage() {
         <div className="w-full max-w-md" dir={isRtl ? "rtl" : "ltr"}>
           <Tabs defaultValue="signin">
             <TabsList className="grid grid-cols-2 mb-6 bg-charcoal border border-border">
-              <TabsTrigger value="signin" className="data-[state=active]:bg-gold data-[state=active]:text-gold-foreground">{t.signin}</TabsTrigger>
-              <TabsTrigger value="signup" className="data-[state=active]:bg-gold data-[state=active]:text-gold-foreground">{t.signup}</TabsTrigger>
+              <TabsTrigger
+                value="signin"
+                className="data-[state=active]:bg-gold data-[state=active]:text-gold-foreground"
+              >
+                {t.signin}
+              </TabsTrigger>
+              <TabsTrigger
+                value="signup"
+                className="data-[state=active]:bg-gold data-[state=active]:text-gold-foreground"
+              >
+                {t.signup}
+              </TabsTrigger>
             </TabsList>
-            <TabsContent value="signin"><SignIn t={t} /></TabsContent>
-            <TabsContent value="signup"><SignUp t={t} /></TabsContent>
+            <TabsContent value="signin">
+              <SignIn t={t} />
+            </TabsContent>
+            <TabsContent value="signup">
+              <SignUp t={t} />
+            </TabsContent>
           </Tabs>
           <p className="mt-5 text-sm text-muted-foreground">{t.legacyNotice}</p>
         </div>
@@ -156,6 +211,7 @@ function AuthPage() {
 function SignIn({ t }: { t: Record<string, string> }) {
   const navigate = useNavigate();
   const { signIn, resetPassword } = useAuth();
+  const [loginIdentifier, setLoginIdentifier] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -170,7 +226,7 @@ function SignIn({ t }: { t: Record<string, string> }) {
     setErr(null);
 
     try {
-      const result = await signIn(email, password);
+      const result = await signIn(loginIdentifier, password);
 
       if (result.isAdmin) {
         toast.success(t.adminAccess);
@@ -181,7 +237,11 @@ function SignIn({ t }: { t: Record<string, string> }) {
       }
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : "";
-      if (msg.includes("user-not-found") || msg.includes("wrong-password") || msg.includes("invalid-credential")) {
+      if (
+        msg.includes("user-not-found") ||
+        msg.includes("wrong-password") ||
+        msg.includes("invalid-credential")
+      ) {
         setErr(t.invalid);
       } else {
         setErr(t.invalid);
@@ -214,15 +274,48 @@ function SignIn({ t }: { t: Record<string, string> }) {
           <p className="text-sm text-muted-foreground">{t.resetDescription}</p>
         </div>
         <div>
-          <Label htmlFor="reset-email" className="text-xs uppercase tracking-widest text-muted-foreground">{t.email}</Label>
-          <Input id="reset-email" type="email" autoComplete="email" className="mt-1.5 bg-charcoal border-border" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <Label
+            htmlFor="reset-email"
+            className="text-xs uppercase tracking-widest text-muted-foreground"
+          >
+            {t.email}
+          </Label>
+          <Input
+            id="reset-email"
+            type="email"
+            autoComplete="email"
+            className="mt-1.5 bg-charcoal border-border"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
         </div>
-        {resetSent && <p role="status" className="text-sm text-foreground">{t.resetSent}</p>}
-        {resetError && <div role="alert"><ErrorBox>{t.resetError}</ErrorBox></div>}
+        {resetSent && (
+          <p role="status" className="text-sm text-foreground">
+            {t.resetSent}
+          </p>
+        )}
+        {resetError && (
+          <div role="alert">
+            <ErrorBox>{t.resetError}</ErrorBox>
+          </div>
+        )}
         <Button variant="gold" className="w-full h-11" disabled={loading}>
-          {loading && <Loader2 data-icon="inline-start" className="animate-spin" />} {t.sendReset}
+          {loading && (
+            <Loader2 data-icon="inline-start" className="animate-spin" />
+          )}{" "}
+          {t.sendReset}
         </Button>
-        <Button type="button" variant="ghost" onClick={() => { setRecovering(false); setResetSent(false); setResetError(false); }} disabled={loading}>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setRecovering(false);
+            setResetSent(false);
+            setResetError(false);
+          }}
+          disabled={loading}
+        >
           {t.backToSignIn}
         </Button>
       </form>
@@ -232,19 +325,29 @@ function SignIn({ t }: { t: Record<string, string> }) {
   return (
     <form onSubmit={submit} className="space-y-4">
       <div>
-        <Label htmlFor="signin-email" className="text-xs uppercase tracking-widest text-muted-foreground">{t.email}</Label>
+        <Label
+          htmlFor="signin-identifier"
+          className="text-xs uppercase tracking-widest text-muted-foreground"
+        >
+          {t.loginIdentifier}
+        </Label>
         <Input
-          id="signin-email"
-          type="email"
-          autoComplete="email"
+          id="signin-identifier"
+          type="text"
+          autoComplete="username"
           className="mt-1.5 bg-charcoal border-border"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          value={loginIdentifier}
+          onChange={(e) => setLoginIdentifier(e.target.value)}
           required
         />
       </div>
       <div>
-        <Label htmlFor="signin-password" className="text-xs uppercase tracking-widest text-muted-foreground">{t.password}</Label>
+        <Label
+          htmlFor="signin-password"
+          className="text-xs uppercase tracking-widest text-muted-foreground"
+        >
+          {t.password}
+        </Label>
         <Input
           id="signin-password"
           autoComplete="current-password"
@@ -259,7 +362,15 @@ function SignIn({ t }: { t: Record<string, string> }) {
       <Button variant="gold" className="w-full h-11" disabled={loading}>
         {loading && <Loader2 className="h-4 w-4 animate-spin" />} {t.signin}
       </Button>
-      <Button type="button" variant="ghost" className="w-full" onClick={() => { setErr(null); setRecovering(true); }}>
+      <Button
+        type="button"
+        variant="ghost"
+        className="w-full"
+        onClick={() => {
+          setErr(null);
+          setRecovering(true);
+        }}
+      >
         {t.forgotPassword}
       </Button>
     </form>
@@ -269,7 +380,13 @@ function SignIn({ t }: { t: Record<string, string> }) {
 function SignUp({ t }: { t: Record<string, string> }) {
   const navigate = useNavigate();
   const { signUp } = useAuth();
-  const [f, setF] = useState({ first_name: "", last_name: "", phone: "", email: "", password: "" });
+  const [f, setF] = useState({
+    first_name: "",
+    last_name: "",
+    phone: "",
+    email: "",
+    password: "",
+  });
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -279,7 +396,11 @@ function SignUp({ t }: { t: Record<string, string> }) {
     setErr(null);
 
     try {
-      await signUp(f.email, f.password, { first_name: f.first_name, last_name: f.last_name, phone: f.phone });
+      await signUp(f.email, f.password, {
+        first_name: f.first_name,
+        last_name: f.last_name,
+        phone: f.phone,
+      });
 
       toast.success(t.welcomeNew);
       navigate({ to: "/" });
@@ -287,7 +408,10 @@ function SignUp({ t }: { t: Record<string, string> }) {
       const msg = error instanceof Error ? error.message : "";
       if (msg.includes("profile-setup-failed")) {
         setErr(t.profileFailed);
-      } else if (msg.includes("email-already-in-use") || msg.includes("already")) {
+      } else if (
+        msg.includes("email-already-in-use") ||
+        msg.includes("already")
+      ) {
         setErr(t.alreadyRegistered);
       } else {
         setErr(t.invalid);
@@ -351,15 +475,25 @@ function SignUp({ t }: { t: Record<string, string> }) {
       <Button variant="gold" className="w-full h-11" disabled={loading}>
         {loading && <Loader2 className="h-4 w-4 animate-spin" />} {t.startTrial}
       </Button>
-      <p className="text-[11px] text-muted-foreground text-center">{t.trialNote}</p>
+      <p className="text-[11px] text-muted-foreground text-center">
+        {t.trialNote}
+      </p>
     </form>
   );
 }
 
-function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-xs uppercase tracking-widest text-muted-foreground">{label}</span>
+      <span className="text-xs uppercase tracking-widest text-muted-foreground">
+        {label}
+      </span>
       {children}
     </label>
   );

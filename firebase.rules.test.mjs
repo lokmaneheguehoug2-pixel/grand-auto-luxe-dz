@@ -21,7 +21,7 @@ beforeEach(async () => {
   await env.clearDatabase();
   await env.withSecurityRulesDisabled(async (context) => {
     await context.database().ref().set({
-      users: { lokmanechaouki: { ...trial(), role: "admin" }, buyer: trial(), seller: trial(), stranger: trial(), banned: { ...trial(), is_banned: true }, expired: { ...trial(), trial_started_at: Date.now() - 4 * 86400000 } },
+      users: { 781606765: { ...trial(), role: "admin" }, buyer: trial(), seller: trial(), stranger: trial(), banned: { ...trial(), is_banned: true }, expired: { ...trial(), trial_started_at: Date.now() - 4 * 86400000 } },
       vehicles: { car: { id: "car", sellerId: "seller", status: "active" }, pending: { ...vehicle("pending"), created_at: Date.now() } },
       messages: { existing: { ...message("existing"), createdAt: Date.now() } },
     });
@@ -36,22 +36,22 @@ test("public can read listings, but not messages or private users", async () => 
 });
 
 test("only a non-anonymous administrator can access private root data", async () => {
-  await assertSucceeds(auth("lokmanechaouki").ref("users").get());
+  await assertSucceeds(auth("781606765").ref("users").get());
   await assertFails(auth("stranger").ref("users").get());
-  await assertFails(anonymous("lokmanechaouki").ref("users").get());
+  await assertFails(anonymous("781606765").ref("users").get());
 });
 
 test("administrator access requires an active administrator record", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
-    await context.database().ref("users/lokmanechaouki/role").set("user");
+    await context.database().ref("users/781606765/role").set("user");
   });
-  await assertFails(auth("lokmanechaouki").ref("users").get());
-  await assertFails(auth("lokmanechaouki").ref("vehicles/pending/status").set("active"));
+  await assertFails(auth("781606765").ref("users").get());
+  await assertFails(auth("781606765").ref("vehicles/pending/status").set("active"));
   await env.withSecurityRulesDisabled(async (context) => {
-    await context.database().ref("users/lokmanechaouki").update({ role: "admin", is_banned: true });
+    await context.database().ref("users/781606765").update({ role: "admin", is_banned: true });
   });
-  await assertFails(auth("lokmanechaouki").ref("users").get());
-  await assertFails(auth("lokmanechaouki").ref("vehicles/pending/status").set("active"));
+  await assertFails(auth("781606765").ref("users").get());
+  await assertFails(auth("781606765").ref("vehicles/pending/status").set("active"));
 });
 
 test("expired users can still read their own profile", async () => {
@@ -130,6 +130,6 @@ test("user cannot change role, ban or subscription and admin can moderate", asyn
   await assertFails(seller.ref("users/seller/role").set("admin"));
   await assertFails(seller.ref("users/seller/is_banned").set(false));
   await assertFails(seller.ref("users/seller/subscription_status").set("active"));
-  await assertSucceeds(auth("lokmanechaouki").ref("vehicles/pending/status").set("active"));
+  await assertSucceeds(auth("781606765").ref("vehicles/pending/status").set("active"));
   await assertFails(auth("stranger").ref("vehicles/pending/status").set("active"));
 });
