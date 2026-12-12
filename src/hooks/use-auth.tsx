@@ -9,16 +9,13 @@ import {
 } from "react";
 import {
   createUserWithEmailAndPassword,
-  onAuthStateChanged,
+  onIdTokenChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
 } from "firebase/auth";
 import { get, onValue, ref, serverTimestamp, set } from "firebase/database";
 import { auth, realtimeDb } from "@/lib/firebase";
-import { legacyPhoneEmail } from "@/lib/legacy-phone";
-
-const ADMIN_UID = "781606765";
 
 export type SubscriptionTier =
   "individual" | "showroom" | "basic" | "pro" | "dealer" | null;
@@ -97,10 +94,7 @@ function parseProfile(
         : null,
     trial_started_at: dateString(value.trial_started_at),
     is_banned: value.is_banned === true,
-    role:
-      uid === ADMIN_UID && value.role === "admin" && value.is_banned !== true
-        ? "admin"
-        : "user",
+    role: value.role === "admin" && value.is_banned !== true ? "admin" : "user",
     created_at: dateString(value.created_at),
   } as UserProfile;
 }
@@ -108,6 +102,7 @@ function parseProfile(
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [uid, setUid] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [hasAdminClaim, setHasAdminClaim] = useState(false);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     try {
@@ -120,17 +115,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let unsubscribeProfile: (() => void) | undefined;
-    const unsubscribeAuth = onAuthStateChanged(
+    const unsubscribeAuth = onIdTokenChanged(
       auth,
       (firebaseUser) => {
         unsubscribeProfile?.();
         setProfile(null);
         if (!firebaseUser || firebaseUser.isAnonymous) {
           setUid(null);
+          setHasAdminClaim(false);
           setLoading(false);
           return;
         }
         const currentUid = firebaseUser.uid;
+        setHasAdminClaim(false);
+        void firebaseUser
+          .getIdTokenResult()
+          .then((token) => {
+            if (auth.currentUser?.uid === currentUid) {
+              setHasAdminClaim(token.claims.admin === true);
+            }
+          })
+          .catch(() => {
+            if (auth.currentUser?.uid === currentUid) setHasAdminClaim(false);
+          });
         setUid(currentUid);
         if (!realtimeDb) {
           setLoading(false);
@@ -156,6 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       () => {
         setUid(null);
         setProfile(null);
+        setHasAdminClaim(false);
         setLoading(false);
       },
     );
@@ -164,16 +172,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unsubscribeAuth();
     };
   }, []);
-  const signIn = useCallback(async (identifier: string, password: string) => {
+  const signIn = useCallback(async (email: string, password: string) => {
     if (!auth) throw new Error("service-unavailable");
-    const trimmedIdentifier = identifier.trim();
-    const email = trimmedIdentifier.includes("@")
-      ? trimmedIdentifier
-      : legacyPhoneEmail(trimmedIdentifier);
-    if (!email) throw new Error("invalid-phone");
-    const credential = await signInWithEmailAndPassword(auth, email, password);
-    let isAdmin = false;
-    if (realtimeDb && credential.user.uid === ADMIN_UID) {
+    const credential = await signInWithEmailAndPassword(
+      auth,
+      email.trim(),
+      password,
+    );
+    const token = await credential.user.getIdTokenResult();
+    let isAdmin = token.claims.admin === true;
+    if (isAdmin && realtimeDb) {
       try {
         const snapshot = await get(
           ref(realtimeDb, `users/${credential.user.uid}`),
@@ -182,7 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           snapshot.exists() &&
           parseProfile(credential.user.uid, snapshot.val()).role === "admin";
       } catch {
-        // An unavailable profile must never grant administrator access.
+        isAdmin = false;
       }
     }
     return { user: { uid: credential.user.uid }, isAdmin };
@@ -254,10 +262,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const reloadProfile = useCallback(async () => {
     if (!uid || !realtimeDb) return;
-    const snapshot = await get(ref(realtimeDb, `users/${uid}`));
+    const [snapshot, token] = await Promise.all([
+      get(ref(realtimeDb, `users/${uid}`)),
+      auth?.currentUser?.getIdTokenResult(true),
+    ]);
     setProfile(snapshot.exists() ? parseProfile(uid, snapshot.val()) : null);
+    setHasAdminClaim(token?.claims.admin === true);
   }, [uid]);
-  const isAdmin = uid === ADMIN_UID && profile?.role === "admin";
+  const isAdmin =
+    hasAdminClaim && profile?.role === "admin" && !profile.is_banned;
   let access: AuthState["access"] = "locked";
   let hoursLeft = 0;
   if (isAdmin) {

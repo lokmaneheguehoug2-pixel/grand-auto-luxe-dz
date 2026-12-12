@@ -93,7 +93,7 @@ function ReelsPage() {
               vehicleId: typeof value.vehicleId === "string" ? value.vehicleId : null,
               likesCount: Number(value.likesCount) || 0,
               viewsCount: Number(value.viewsCount) || 0,
-              createdAt: typeof value.createdAt === "string" ? value.createdAt : new Date(0).toISOString(),
+              createdAt: typeof value.createdAt === "number" ? new Date(value.createdAt).toISOString() : typeof value.createdAt === "string" ? value.createdAt : new Date(0).toISOString(),
             };
           })
           .filter((reel) => Boolean(reel.id && reel.videoUrl));

@@ -1,6 +1,9 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { auth as firebaseAuth } from "@/lib/firebase";
+import { claimLegacyAdmin } from "@/lib/api/admin.functions";
+import { RecaptchaVerifier, signInWithPhoneNumber, type ConfirmationResult } from "firebase/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +29,16 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     phone: "رقم الهاتف",
     email: "البريد الإلكتروني",
     loginIdentifier: "رقم الهاتف أو البريد الإلكتروني",
+    phoneAdminSignin: "دخول الأدمن عبر SMS",
+    phoneAdminDescription: "أرسل رمز تحقق إلى رقم الأدمن المسجل. لا تُستخدم كلمة مرور مشتقة من الرقم.",
+    sendCode: "إرسال رمز التحقق",
+    smsCode: "رمز SMS",
+    verifyCode: "تحقق وتابع",
+    useEmail: "استخدم البريد الإلكتروني",
+    adminPhoneMismatch: "يجب استخدام رقم الهاتف المسجل للأدمن.",
+    phoneConfigError: "تعذر بدء التحقق. تأكد من نطاق الموقع وإعدادات SMS في Firebase.",
+    adminClaimError: "تعذر اعتماد صلاحية الأدمن. تحقق من الرقم ورمز SMS ثم حاول مجددًا.",
+    smsSent: "أُرسل رمز التحقق إلى هاتف الأدمن.",
     password: "كلمة السر",
     forgotPassword: "نسيت كلمة السر؟",
     resetTitle: "استعادة كلمة السر",
@@ -48,8 +61,7 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     welcome: "مرحباً بعودتك.",
     welcomeNew: "مرحباً بك في GRAND Auto Luxe. بدأت تجربتك المجانية.",
     adminAccess: "تم منح صلاحيات المدير.",
-    legacyNotice:
-      "يمكنك تسجيل الدخول بحسابك السابق باستخدام رقم الهاتف وكلمة السر المعتادة.",
+    legacyNotice: "يرتبط حساب الأدمن القديم بعد التحقق من ملكية رقم الهاتف عبر SMS.",
   },
   en: {
     title: "Enter the premium Algerian auto market.",
@@ -61,6 +73,16 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     phone: "Phone Number",
     email: "Email address",
     loginIdentifier: "Phone number or email",
+    phoneAdminSignin: "Admin sign-in by SMS",
+    phoneAdminDescription: "Send a verification code to the registered admin phone. No phone-derived password is used.",
+    sendCode: "Send verification code",
+    smsCode: "SMS code",
+    verifyCode: "Verify and continue",
+    useEmail: "Use email instead",
+    adminPhoneMismatch: "Use the phone number registered for the admin account.",
+    phoneConfigError: "Verification could not start. Check Firebase domain and SMS settings.",
+    adminClaimError: "Admin access could not be verified. Check the number and SMS code, then retry.",
+    smsSent: "A verification code was sent to the admin phone.",
     password: "Password",
     forgotPassword: "Forgot password?",
     resetTitle: "Reset your password",
@@ -86,8 +108,7 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     welcomeNew:
       "Welcome to GRAND Auto Luxe. Your 3-day free trial has started.",
     adminAccess: "Admin access granted.",
-    legacyNotice:
-      "Sign in to your existing account with your phone number and usual password.",
+    legacyNotice: "The previous admin account is linked only after SMS verifies phone ownership.",
   },
   fr: {
     title: "Accédez au marché automobile algérien premium.",
@@ -99,6 +120,16 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     phone: "Numéro de téléphone",
     email: "Adresse e-mail",
     loginIdentifier: "Téléphone ou adresse e-mail",
+    phoneAdminSignin: "Connexion admin par SMS",
+    phoneAdminDescription: "Envoyez un code au téléphone de l’administrateur. Aucun mot de passe dérivé du numéro n’est utilisé.",
+    sendCode: "Envoyer le code",
+    smsCode: "Code SMS",
+    verifyCode: "Vérifier et continuer",
+    useEmail: "Utiliser l’e-mail",
+    adminPhoneMismatch: "Utilisez le numéro enregistré pour le compte administrateur.",
+    phoneConfigError: "La vérification n’a pas démarré. Vérifiez le domaine et les paramètres SMS Firebase.",
+    adminClaimError: "Impossible de confirmer les droits administrateur. Vérifiez le numéro et le code SMS.",
+    smsSent: "Un code de vérification a été envoyé au téléphone admin.",
     password: "Mot de passe",
     forgotPassword: "Mot de passe oublié ?",
     resetTitle: "Réinitialiser le mot de passe",
@@ -124,8 +155,7 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     welcomeNew:
       "Bienvenue sur GRAND Auto Luxe. Votre essai gratuit de 3 jours a commencé.",
     adminAccess: "Accès administrateur accordé.",
-    legacyNotice:
-      "Connectez-vous à votre ancien compte avec votre numéro et votre mot de passe habituel.",
+    legacyNotice: "L’ancien compte administrateur est lié après vérification du numéro par SMS.",
   },
 };
 
@@ -211,7 +241,7 @@ function AuthPage() {
 function SignIn({ t }: { t: Record<string, string> }) {
   const navigate = useNavigate();
   const { signIn, resetPassword } = useAuth();
-  const [loginIdentifier, setLoginIdentifier] = useState("");
+  const [phoneMode, setPhoneMode] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -226,7 +256,7 @@ function SignIn({ t }: { t: Record<string, string> }) {
     setErr(null);
 
     try {
-      const result = await signIn(loginIdentifier, password);
+      const result = await signIn(email, password);
 
       if (result.isAdmin) {
         toast.success(t.adminAccess);
@@ -322,26 +352,29 @@ function SignIn({ t }: { t: Record<string, string> }) {
     );
   }
 
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <div>
-        <Label
-          htmlFor="signin-identifier"
-          className="text-xs uppercase tracking-widest text-muted-foreground"
-        >
-          {t.loginIdentifier}
-        </Label>
-        <Input
-          id="signin-identifier"
-          type="text"
-          autoComplete="username"
-          className="mt-1.5 bg-charcoal border-border"
-          value={loginIdentifier}
-          onChange={(e) => setLoginIdentifier(e.target.value)}
-          required
-        />
-      </div>
-      <div>
+  return phoneMode ? (
+      <PhoneAdminSignIn t={t} onBack={() => setPhoneMode(false)} />
+    ) : (
+      <>
+      <form onSubmit={submit} className="space-y-4">
+        <div>
+          <Label
+            htmlFor="signin-email"
+            className="text-xs uppercase tracking-widest text-muted-foreground"
+          >
+            {t.email}
+          </Label>
+          <Input
+            id="signin-email"
+            type="email"
+            autoComplete="username"
+            className="mt-1.5 bg-charcoal border-border"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </div>
+        <div>
         <Label
           htmlFor="signin-password"
           className="text-xs uppercase tracking-widest text-muted-foreground"
@@ -372,7 +405,109 @@ function SignIn({ t }: { t: Record<string, string> }) {
         }}
       >
         {t.forgotPassword}
+        </Button>
+      </form>
+      <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => setPhoneMode(true)}>
+        {t.phoneAdminSignin}
       </Button>
+      </>
+    );
+}
+
+function PhoneAdminSignIn({ t, onBack }: { t: Record<string, string>; onBack: () => void }) {
+  const navigate = useNavigate();
+  const { reloadProfile } = useAuth();
+  const [phone, setPhone] = useState("0781606765");
+  const [code, setCode] = useState("");
+  const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const verifier = useRef<RecaptchaVerifier | null>(null);
+
+  useEffect(() => () => verifier.current?.clear(), []);
+
+  const startVerification = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    const digits = phone.replace(/\D/g, "");
+    const e164 = digits.startsWith("00213")
+      ? `+213${digits.slice(5)}`
+      : digits.startsWith("213")
+        ? `+${digits}`
+        : digits.startsWith("0") && digits.length === 10
+          ? `+213${digits.slice(1)}`
+          : digits.length === 9
+            ? `+213${digits}`
+            : "";
+    if (e164 !== "+213781606765") {
+      setError(t.adminPhoneMismatch);
+      return;
+    }
+    if (!firebaseAuth) {
+      setError(t.phoneConfigError);
+      return;
+    }
+    setBusy(true);
+    try {
+      verifier.current ??= new RecaptchaVerifier(firebaseAuth, "admin-phone-recaptcha", { size: "invisible" });
+      const result = await signInWithPhoneNumber(firebaseAuth, e164, verifier.current);
+      setConfirmation(result);
+      toast.success(t.smsSent);
+    } catch {
+      verifier.current?.clear();
+      verifier.current = null;
+      setError(t.phoneConfigError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!confirmation || !firebaseAuth) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const credential = await confirmation.confirm(code.trim());
+      const idToken = await credential.user.getIdToken();
+      await claimLegacyAdmin({ data: { idToken } });
+      await credential.user.getIdToken(true);
+      await reloadProfile();
+      const token = await credential.user.getIdTokenResult();
+      if (token.claims.admin !== true) throw new Error("admin-claim-failed");
+      toast.success(t.adminAccess);
+      navigate({ to: "/admin" });
+    } catch {
+      setError(t.adminClaimError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={confirmation ? confirmCode : startVerification} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <h2 className="text-xl font-semibold">{t.phoneAdminSignin}</h2>
+        <p className="text-sm text-muted-foreground">{t.phoneAdminDescription}</p>
+      </div>
+      {!confirmation ? (
+        <div>
+          <Label htmlFor="admin-phone" className="text-xs uppercase tracking-widest text-muted-foreground">{t.phone}</Label>
+          <Input id="admin-phone" type="tel" inputMode="tel" autoComplete="tel" className="mt-1.5 bg-charcoal border-border" value={phone} onChange={(event) => setPhone(event.target.value)} required />
+        </div>
+      ) : (
+        <div>
+          <Label htmlFor="admin-sms-code" className="text-xs uppercase tracking-widest text-muted-foreground">{t.smsCode}</Label>
+          <Input id="admin-sms-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} className="mt-1.5 bg-charcoal border-border" value={code} onChange={(event) => setCode(event.target.value)} required />
+        </div>
+      )}
+      <div id="admin-phone-recaptcha" />
+      {error && <div role="alert"><ErrorBox>{error}</ErrorBox></div>}
+      <Button variant="gold" className="w-full h-11" disabled={busy}>
+        {busy && <Loader2 data-icon="inline-start" className="animate-spin" />}
+        {confirmation ? t.verifyCode : t.sendCode}
+      </Button>
+      <Button type="button" variant="ghost" onClick={onBack} disabled={busy}>{t.useEmail}</Button>
     </form>
   );
 }
