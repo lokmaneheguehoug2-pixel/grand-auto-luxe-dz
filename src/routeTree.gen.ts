@@ -25,6 +25,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ReelsRouteImport } from './routes/reels'
 import { Route as UnifiedInboxRouteImport } from './routes/unified-inbox'
 import { Route as ApiGrandouRouteImport } from './routes/api/grandou'
+import { Route as ApiLegacyClaimRouteImport } from './routes/api/legacy-claim'
 import { Route as CarIdRouteImport } from './routes/car.$id'
 import { Route as EditListingIdRouteImport } from './routes/edit-listing.$id'
 import { Route as SellerIdRouteImport } from './routes/seller.$id'
@@ -110,6 +111,11 @@ const ApiGrandouRoute = ApiGrandouRouteImport.update({
   path: '/api/grandou',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLegacyClaimRoute = ApiLegacyClaimRouteImport.update({
+  id: '/api/legacy-claim',
+  path: '/api/legacy-claim',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CarIdRoute = CarIdRouteImport.update({
   id: '/car/$id',
   path: '/car/$id',
@@ -148,6 +154,7 @@ export interface FileRoutesByFullPath {
   '/reels': typeof ReelsRoute
   '/unified-inbox': typeof UnifiedInboxRoute
   '/api/grandou': typeof ApiGrandouRoute
+  '/api/legacy-claim': typeof ApiLegacyClaimRoute
   '/car/$id': typeof CarIdRoute
   '/edit-listing/$id': typeof EditListingIdRoute
   '/seller/$id': typeof SellerIdRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByTo {
   '/reels': typeof ReelsRoute
   '/unified-inbox': typeof UnifiedInboxRoute
   '/api/grandou': typeof ApiGrandouRoute
+  '/api/legacy-claim': typeof ApiLegacyClaimRoute
   '/car/$id': typeof CarIdRoute
   '/edit-listing/$id': typeof EditListingIdRoute
   '/seller/$id': typeof SellerIdRoute
@@ -193,6 +201,7 @@ export interface FileRoutesById {
   '/reels': typeof ReelsRoute
   '/unified-inbox': typeof UnifiedInboxRoute
   '/api/grandou': typeof ApiGrandouRoute
+  '/api/legacy-claim': typeof ApiLegacyClaimRoute
   '/car/$id': typeof CarIdRoute
   '/edit-listing/$id': typeof EditListingIdRoute
   '/seller/$id': typeof SellerIdRoute
@@ -217,6 +226,7 @@ export interface FileRouteTypes {
     | '/reels'
     | '/unified-inbox'
     | '/api/grandou'
+    | '/api/legacy-claim'
     | '/car/$id'
     | '/edit-listing/$id'
     | '/seller/$id'
@@ -239,6 +249,7 @@ export interface FileRouteTypes {
     | '/reels'
     | '/unified-inbox'
     | '/api/grandou'
+    | '/api/legacy-claim'
     | '/car/$id'
     | '/edit-listing/$id'
     | '/seller/$id'
@@ -261,6 +272,7 @@ export interface FileRouteTypes {
     | '/reels'
     | '/unified-inbox'
     | '/api/grandou'
+    | '/api/legacy-claim'
     | '/car/$id'
     | '/edit-listing/$id'
     | '/seller/$id'
@@ -284,6 +296,7 @@ export interface RootRouteChildren {
   ReelsRoute: typeof ReelsRoute
   UnifiedInboxRoute: typeof UnifiedInboxRoute
   ApiGrandouRoute: typeof ApiGrandouRoute
+  ApiLegacyClaimRoute: typeof ApiLegacyClaimRoute
   CarIdRoute: typeof CarIdRoute
   EditListingIdRoute: typeof EditListingIdRoute
   SellerIdRoute: typeof SellerIdRoute
@@ -404,6 +417,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGrandouRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/legacy-claim': {
+      id: '/api/legacy-claim'
+      path: '/api/legacy-claim'
+      fullPath: '/api/legacy-claim'
+      preLoaderRoute: typeof ApiLegacyClaimRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/car/$id': {
       id: '/car/$id'
       path: '/car/$id'
@@ -452,6 +472,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReelsRoute: ReelsRoute,
   UnifiedInboxRoute: UnifiedInboxRoute,
   ApiGrandouRoute: ApiGrandouRoute,
+  ApiLegacyClaimRoute: ApiLegacyClaimRoute,
   CarIdRoute: CarIdRoute,
   EditListingIdRoute: EditListingIdRoute,
   SellerIdRoute: SellerIdRoute,

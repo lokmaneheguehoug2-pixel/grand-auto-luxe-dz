@@ -46,7 +46,14 @@ export const claimLegacyAdmin = createServerFn({ method: "POST" })
         string,
         unknown
       > | null;
-      if (!legacyProfile || legacyProfile.phone !== ADMIN_PHONE_KEY) {
+      if (
+        !legacyProfile ||
+        normalizeAlgerianPhone(
+          legacyProfile.phone_e164 ??
+            legacyProfile.phone_local ??
+            legacyProfile.phone,
+        ) !== ADMIN_PHONE_E164
+      ) {
         throw new Error("legacy-admin-profile-not-found");
       }
 

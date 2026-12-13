@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -102,6 +103,7 @@ function parseProfile(
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [uid, setUid] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const attemptedLegacyClaims = useRef(new Set<string>());
   const [hasAdminClaim, setHasAdminClaim] = useState(false);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -133,6 +135,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .then((token) => {
             if (auth.currentUser?.uid === currentUid) {
               setHasAdminClaim(token.claims.admin === true);
+            }
+            const isVerifiedLogin =
+              token.claims.email_verified === true ||
+              typeof token.claims.phone_number === "string";
+            if (
+              isVerifiedLogin &&
+              !attemptedLegacyClaims.current.has(currentUid)
+            ) {
+              attemptedLegacyClaims.current.add(currentUid);
+              void firebaseUser
+                .getIdToken()
+                .then((idToken) =>
+                  fetch("/api/legacy-claim", {
+                    method: "POST",
+                    headers: { Authorization: `Bearer ${idToken}` },
+                  }),
+                )
+                .then(async (response) => {
+                  if (!response) return;
+                  if (response.status >= 500 || response.status === 401) {
+                    attemptedLegacyClaims.current.delete(currentUid);
+                    return;
+                  }
+                  if (response.ok) {
+                    const result = await response.json().catch(() => null);
+                    if (result?.status === "admin-flow-required") {
+                      attemptedLegacyClaims.current.delete(currentUid);
+                    }
+                  }
+                })
+                .catch(() => {
+                  attemptedLegacyClaims.current.delete(currentUid);
+                });
             }
           })
           .catch(() => {
