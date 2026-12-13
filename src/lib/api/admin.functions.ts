@@ -11,6 +11,17 @@ function isAdminPhone(value: unknown): value is string {
   return typeof value === "string" && value === ADMIN_PHONE_E164;
 }
 
+function normalizeAlgerianPhone(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const digits = value.replace(/\D/g, "");
+  if (digits.startsWith("00213")) return `+213${digits.slice(5)}`;
+  if (digits.startsWith("213") && digits.length === 12) return `+${digits}`;
+  if (digits.startsWith("0") && digits.length === 10)
+    return `+213${digits.slice(1)}`;
+  if (digits.length === 9) return `+213${digits}`;
+  return "";
+}
+
 export const claimLegacyAdmin = createServerFn({ method: "POST" })
   .validator((input: unknown) => claimSchema.parse(input))
   .handler(async ({ data }) => {
@@ -39,6 +50,21 @@ export const claimLegacyAdmin = createServerFn({ method: "POST" })
         throw new Error("legacy-admin-profile-not-found");
       }
 
+      const currentProfileRef = database.ref(`users/${decoded.uid}`);
+      const currentProfileSnapshot = await currentProfileRef.get();
+      const currentProfile = currentProfileSnapshot.val() as Record<
+        string,
+        unknown
+      > | null;
+      if (
+        !currentProfile ||
+        currentProfile.id !== decoded.uid ||
+        normalizeAlgerianPhone(currentProfile.phone) !== ADMIN_PHONE_E164 ||
+        currentProfile.is_banned === true
+      ) {
+        throw new Error("admin-current-profile-mismatch");
+      }
+
       const claimRef = database.ref(
         `system/adminPhoneClaims/${ADMIN_PHONE_KEY}`,
       );
@@ -50,24 +76,11 @@ export const claimLegacyAdmin = createServerFn({ method: "POST" })
         throw new Error("admin-phone-already-claimed");
       }
 
-      const profile = {
-        id: decoded.uid,
+      await currentProfileRef.update({
         phone: ADMIN_PHONE_KEY,
-        first_name:
-          typeof legacyProfile.first_name === "string"
-            ? legacyProfile.first_name.slice(0, 80)
-            : "",
-        last_name:
-          typeof legacyProfile.last_name === "string"
-            ? legacyProfile.last_name.slice(0, 80)
-            : "",
-        subscription_status: "active",
         is_banned: false,
         role: "admin",
-        created_at: Date.now(),
-      };
-
-      await database.ref(`users/${decoded.uid}`).update(profile);
+      });
       await auth.setCustomUserClaims(decoded.uid, {
         ...firebaseUser.customClaims,
         admin: true,
