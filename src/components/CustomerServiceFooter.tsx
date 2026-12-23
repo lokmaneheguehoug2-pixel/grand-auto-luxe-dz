@@ -83,8 +83,8 @@ export function CustomerServiceFooter() {
         });
       }
     };
-    onValue(settingsRef, handle);
-    return () => off(settingsRef);
+    onValue(settingsRef, handle, () => {});
+    return () => off(settingsRef, "value", handle);
   }, []);
 
   const whatsappLink = settings.whatsapp_number

@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { getFirebaseActorId, realtimeDb } from "@/lib/firebase";
+import { auth as firebaseAuth, FIREBASE_DATABASE_URL, getFirebaseActorId, realtimeDb } from "@/lib/firebase";
 import { ref, get, set, remove, onValue, off, push } from "firebase/database";
 import { uploadImageToCloudinary } from "@/lib/cloudinary";
 import { ChatDialog } from "@/components/ChatDialog";
@@ -113,79 +113,135 @@ function SellerProfile() {
   const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    async function fetchJson(path: string): Promise<Record<string, unknown> | null> {
+      try {
+        const res = await fetch(`${FIREBASE_DATABASE_URL}/${path}.json`);
+        if (!res.ok) return null;
+        const json = await res.json();
+        return json && typeof json === "object" && !Array.isArray(json) ? json as Record<string, unknown> : null;
+      } catch {
+        return null;
+      }
+    }
     async function load() {
       setLoading(true);
       try {
-
-        const profileSnap = await get(ref(realtimeDb, `publicProfiles/${id}`));
         const phoneKey = id;
+        const normalizeDigits = (val: string) => val.replace(/\D/g, "").replace(/^213/, "0");
+        const targetDigits = normalizeDigits(id);
+        const matchesId = (a?: string, b?: string) =>
+          Boolean(
+            a === id ||
+            b === id ||
+            (targetDigits && a && normalizeDigits(a) === targetDigits) ||
+            (targetDigits && b && normalizeDigits(b) === targetDigits),
+          );
 
-        // Load vehicles, reels, stories regardless of whether profile exists
-        const vehiclesSnap = await get(ref(realtimeDb, "vehicles"));
+        let allProfilesData: Record<string, unknown> | null = null;
+        let allVehiclesData: Record<string, unknown> | null = null;
+        let allReelsData: Record<string, unknown> | null = null;
+        let allStoriesData: Record<string, unknown> | null = null;
+
+        if (realtimeDb) {
+          const [pSnap, vSnap, rSnap, sSnap] = await Promise.all([
+            get(ref(realtimeDb, "publicProfiles")).catch(() => null),
+            get(ref(realtimeDb, "vehicles")).catch(() => null),
+            get(ref(realtimeDb, "reels")).catch(() => null),
+            get(ref(realtimeDb, "stories")).catch(() => null),
+          ]);
+          allProfilesData = pSnap?.exists() ? pSnap.val() as Record<string, unknown> : null;
+          allVehiclesData = vSnap?.exists() ? vSnap.val() as Record<string, unknown> : null;
+          allReelsData = rSnap?.exists() ? rSnap.val() as Record<string, unknown> : null;
+          allStoriesData = sSnap?.exists() ? sSnap.val() as Record<string, unknown> : null;
+        } else {
+          [allProfilesData, allVehiclesData, allReelsData, allStoriesData] = await Promise.all([
+            fetchJson("publicProfiles"),
+            fetchJson("vehicles"),
+            fetchJson("reels"),
+            fetchJson("stories"),
+          ]);
+        }
+
+        if (cancelled) return;
+
         let sellerVehicles: Vehicle[] = [];
-        if (vehiclesSnap.exists()) {
-          const allVehicles = vehiclesSnap.val() as Record<string, Vehicle>;
-          sellerVehicles = Object.entries(allVehicles)
-            .filter(([, v]) => Boolean(v && (v.sellerId === id || v.sellerPhone === id || v.sellerId === phoneKey || v.sellerPhone === phoneKey)))
+        if (allVehiclesData) {
+          sellerVehicles = Object.entries(allVehiclesData as Record<string, Vehicle>)
+            .filter(([, v]) => Boolean(v && matchesId(v.sellerId, v.sellerPhone)))
             .map(([vid, v]) => v ? { ...v, id: vid } : null)
             .filter((v): v is Vehicle => Boolean(v?.id))
             .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
           setVehicles(sellerVehicles);
+        } else {
+          setVehicles([]);
         }
 
-        const reelsSnap = await get(ref(realtimeDb, "reels"));
-        if (reelsSnap.exists()) {
-          const allReels = reelsSnap.val() as Record<string, Reel>;
-          const sellerReels = Object.entries(allReels)
-            .filter(([_, r]) => r.authorId === id || r.authorPhone === id || r.authorId === phoneKey || r.authorPhone === phoneKey)
+        let sellerReels: Reel[] = [];
+        if (allReelsData) {
+          sellerReels = Object.entries(allReelsData as Record<string, Reel>)
+            .filter(([, r]) => Boolean(r && matchesId(r.authorId, r.authorPhone)))
             .map(([rid, r]) => ({ ...r, id: rid }))
             .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
           setReels(sellerReels);
+        } else {
+          setReels([]);
         }
 
-        const storiesSnap = await get(ref(realtimeDb, "stories"));
-        if (storiesSnap.exists()) {
+        let sellerStories: Story[] = [];
+        if (allStoriesData) {
           const now = Date.now();
-          const allStories = storiesSnap.val() as Record<string, Story>;
-          const sellerStories = Object.entries(allStories)
-            .filter(([_, s]) =>
-              (s.authorId === id || s.authorPhone === id || s.authorId === phoneKey || s.authorPhone === phoneKey) &&
+          sellerStories = Object.entries(allStoriesData as Record<string, Story>)
+            .filter(([, s]) =>
+              Boolean(s && matchesId(s.authorId, s.authorPhone)) &&
               now - new Date(s.createdAt).getTime() < TWENTY_FOUR_HOURS_MS,
             )
             .map(([sid, s]) => ({ ...s, id: sid }))
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
           setStories(sellerStories);
+        } else {
+          setStories([]);
         }
 
-        if (profileSnap.exists()) {
-          // Profile found in Firebase
-          const data = profileSnap.val();
+        let matchedProfile: Record<string, any> | null = null;
+        if (allProfilesData) {
+          const direct = allProfilesData[id];
+          if (direct && typeof direct === "object") {
+            matchedProfile = direct as Record<string, any>;
+          } else if (targetDigits) {
+            const found = Object.values(allProfilesData).find(
+              (entry): entry is Record<string, any> =>
+                Boolean(entry && typeof entry === "object" && typeof (entry as Record<string, unknown>).phone === "string" && normalizeDigits(String((entry as Record<string, unknown>).phone)) === targetDigits),
+            );
+            if (found) matchedProfile = found;
+          }
+        }
+
+        if (matchedProfile) {
           setProfile({
             id,
-            phone: data.phone || "",
-            first_name: data.first_name || "",
-            last_name: data.last_name || "",
-            showroom_name: data.showroom_name,
-            bio: data.bio,
-            avatar_url: data.avatar_url,
-            avatar_updated_at: data.avatar_updated_at,
-            subscription_status: data.subscription_status || "trial",
-            subscription_until: data.subscription_until,
-            subscription_tier: data.subscription_tier,
-            is_showroom: data.subscription_tier === "dealer" || data.subscription_tier === "showroom",
-            instagram: data.instagram,
+            phone: matchedProfile.phone || "",
+            first_name: matchedProfile.first_name || "",
+            last_name: matchedProfile.last_name || "",
+            showroom_name: matchedProfile.showroom_name,
+            bio: matchedProfile.bio,
+            avatar_url: matchedProfile.avatar_url,
+            avatar_updated_at: matchedProfile.avatar_updated_at,
+            subscription_status: matchedProfile.subscription_status || "trial",
+            subscription_until: matchedProfile.subscription_until,
+            subscription_tier: matchedProfile.subscription_tier,
+            is_showroom: matchedProfile.subscription_tier === "dealer" || matchedProfile.subscription_tier === "showroom",
+            instagram: matchedProfile.instagram,
           });
-          setEditBio(data.bio || "");
-          setEditFirstName(data.first_name || "");
-          setEditLastName(data.last_name || "");
-          setEditPhone(data.phone || phoneKey);
-          setEditShowroomName(data.showroom_name || "");
-        } else if (sellerVehicles.length > 0 || reelsSnap.exists() || storiesSnap.exists()) {
-          // No users/ entry but has content — build a minimal profile from vehicle/reel metadata
-            const firstVehicle = sellerVehicles[0];
+          setEditBio(matchedProfile.bio || "");
+          setEditFirstName(matchedProfile.first_name || "");
+          setEditLastName(matchedProfile.last_name || "");
+          setEditPhone(matchedProfile.phone || phoneKey);
+          setEditShowroomName(matchedProfile.showroom_name || "");
+        } else if (sellerVehicles.length > 0 || sellerReels.length > 0 || sellerStories.length > 0) {
           setProfile({
             id,
-            phone: phoneKey,
+            phone: phoneKey.replace(/^admin-/, ""),
             first_name: "",
             last_name: "",
             showroom_name: undefined,
@@ -198,13 +254,16 @@ function SellerProfile() {
             is_showroom: false,
             instagram: undefined,
           });
+        } else {
+          setProfile(null);
         }
       } catch (err) {
         console.error("[Profile] Error loading seller profile:", err);
       }
-      setLoading(false);
+      if (!cancelled) setLoading(false);
     }
-    load();
+    void load();
+    return () => { cancelled = true; };
   }, [id]);
 
   const subscriptionActive = isActivePaidSubscription(profile);
@@ -272,6 +331,7 @@ function SellerProfile() {
   };
 
   const deleteListing = async (vehicleId: string) => {
+    if (!realtimeDb) { toast.error("يرجى تسجيل الدخول للمتابعة."); return; }
     if (!confirm("Delete this listing permanently?")) return;
     try {
       await remove(ref(realtimeDb, `vehicles/${vehicleId}`));
@@ -283,6 +343,7 @@ function SellerProfile() {
   };
 
   const markAsSold = async (vehicleId: string) => {
+    if (!realtimeDb) { toast.error("يرجى تسجيل الدخول للمتابعة."); return; }
     try {
       await set(ref(realtimeDb, `vehicles/${vehicleId}/status`), "sold");
       setVehicles(vehicles.map((v) => v.id === vehicleId ? { ...v, status: "sold" } : v));
@@ -294,6 +355,7 @@ function SellerProfile() {
 
   const handleReport = async () => {
     if (!reportReason.trim()) { toast.error("Please describe the issue"); return; }
+    if (!realtimeDb) { toast.error("يرجى تسجيل الدخول للمتابعة."); return; }
     setReporting(true);
     try {
       const reportRef = push(ref(realtimeDb, "reports"));
@@ -333,10 +395,14 @@ function SellerProfile() {
   // Load saved vehicles from the same RTDB paths used by the feed and details page.
   useEffect(() => {
     if (!isOwnProfile || activeTab !== "saved") return;
+    if (!realtimeDb || !firebaseAuth?.currentUser || firebaseAuth.currentUser.isAnonymous) {
+      setSavedVehicles([]);
+      return;
+    }
     let cancelled = false;
     const loadSaved = async () => {
       try {
-        if (!realtimeDb) throw new Error("Firebase is unavailable");
+        if (!realtimeDb) return;
         const actorId = await getFirebaseActorId();
         const [favoritesSnapshot, vehiclesSnapshot] = await Promise.all([
           get(ref(realtimeDb, "vehicleFavorites")),

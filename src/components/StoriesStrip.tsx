@@ -35,10 +35,11 @@ export function StoriesStrip() {
   const [viewingIndex, setViewingIndex] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!realtimeDb) return;
-    const storiesRef = ref(realtimeDb, "stories");
+    const database = realtimeDb;
+    if (!database) return;
+    const storiesRef = ref(database, "stories");
 
-    const handleSnapshot = async (snapshot: { val: () => Record<string, any> | null }) => {
+    const handleSnapshot = async (snapshot: { val: () => Record<string, unknown> | null }) => {
       try {
         const data = snapshot.val();
         if (!data) { setStories([]); return; }
@@ -68,42 +69,44 @@ export function StoriesStrip() {
           .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
           .slice(0, 20);
 
-        const authorPhones = Array.from(new Set(allStories.map((s) => s.authorPhone).filter(Boolean)));
-        const profilePromises = authorPhones.map((phone) =>
-          get(ref(realtimeDb, `users/${phone}`)).catch(() => null),
+        const authorIds = Array.from(new Set(allStories.map((s) => s.authorId).filter(Boolean)));
+        const profilePromises = authorIds.map((authorId) =>
+          get(ref(database, `publicProfiles/${authorId}`)).catch(() => null),
         );
         const profileSnaps = await Promise.all(profilePromises);
 
-        const profileMap = new Map<string, any>();
-        authorPhones.forEach((phone, i) => {
-          if (profileSnaps[i]?.exists()) profileMap.set(phone, profileSnaps[i].val());
+        const profileMap = new Map<string, Record<string, unknown>>();
+        authorIds.forEach((authorId, i) => {
+          const val = profileSnaps[i]?.exists() ? profileSnaps[i]?.val() : null;
+          if (val && typeof val === "object") profileMap.set(authorId, val as Record<string, unknown>);
         });
 
         const withAuthors = allStories.map((s) => {
-          const p = profileMap.get(s.authorPhone);
-          const author_name = p?.is_showroom && p.showroom_name
-            ? p.showroom_name
-            : `${p?.first_name ?? ""} ${p?.last_name ?? ""}`.trim() || "User";
+          const p = profileMap.get(s.authorId);
+          const showroomName = typeof p?.showroom_name === "string" ? p.showroom_name : "";
+          const firstName = typeof p?.first_name === "string" ? p.first_name : "";
+          const lastName = typeof p?.last_name === "string" ? p.last_name : "";
+          const author_name = showroomName || `${firstName} ${lastName}`.trim() || "User";
           return {
             ...s,
             author_name,
-            author_avatar: p?.avatar_url || null,
-            is_showroom: p?.is_showroom || p?.subscription_tier === "showroom" || p?.subscription_tier === "dealer",
+            author_avatar: typeof p?.avatar_url === "string" ? p.avatar_url : null,
+            is_showroom: Boolean(showroomName),
           };
         });
 
         setStories(withAuthors);
 
-        const expired = Object.entries(data)
-          .filter(([, s]: [string, any]) => {
-            const age = now - new Date(s?.createdAt || 0).getTime();
-            return age >= TWENTY_FOUR_HOURS_MS;
-          })
-          .map(([id]) => id);
-
-        if (expired.length > 0) {
+        if (isAdmin) {
+          const expired = Object.entries(data)
+            .filter(([, s]) => {
+              const raw = s && typeof s === "object" ? (s as Record<string, unknown>).createdAt : 0;
+              const age = now - new Date(typeof raw === "string" || typeof raw === "number" ? raw : 0).getTime();
+              return age >= TWENTY_FOUR_HOURS_MS;
+            })
+            .map(([id]) => id);
           expired.forEach((id) => {
-            remove(ref(realtimeDb, `stories/${id}`)).catch(() => {});
+            remove(ref(database, `stories/${id}`)).catch(() => {});
           });
         }
       } catch (err) {
@@ -112,9 +115,14 @@ export function StoriesStrip() {
       }
     };
 
-    onValue(storiesRef, handleSnapshot);
-    return () => off(storiesRef);
-  }, []);
+    const handleError = (error: Error) => {
+      console.warn("Stories read unavailable:", error.message);
+      setStories([]);
+    };
+
+    onValue(storiesRef, handleSnapshot, handleError);
+    return () => off(storiesRef, "value", handleSnapshot);
+  }, [isAdmin]);
 
   const handleDeleteStory = useCallback(async (story: Story) => {
     if (!realtimeDb || !story?.id) return;
@@ -153,8 +161,8 @@ export function StoriesStrip() {
       await set(ref(realtimeDb, `stories/${story.id}/likedBy`), newLikes);
       setStories((prev) => prev.map((s) => s.id === story.id ? { ...s, likedBy: newLikes } : s));
 
-      if (!isLiked && story.authorId !== user.id) {
-        const notifRef = push(ref(realtimeDb, `users/${story.authorPhone}/notifications`));
+      if (!isLiked && story.authorId && story.authorId !== user.id) {
+        const notifRef = push(ref(realtimeDb, `users/${story.authorId}/notifications`));
         await set(notifRef, {
           id: notifRef.key,
           title: "New like on your story",
@@ -163,7 +171,7 @@ export function StoriesStrip() {
           storyId: story.id,
           createdAt: new Date().toISOString(),
           read: false,
-        });
+        }).catch(() => {});
       }
     } catch (err) {
       console.error("Failed to like story:", err);
@@ -311,16 +319,16 @@ function FullScreenStoryViewer({
   useEffect(() => {
     setProgress(0);
     const duration = (current?.duration || 15) * 1000;
+    let currentProgress = 0;
     if (progressTimer.current) clearInterval(progressTimer.current);
     progressTimer.current = setInterval(() => {
-      setProgress((p) => {
-        const next = p + 100 / (duration / 100);
-        if (next >= 100) {
-          goNext();
-          return 0;
-        }
-        return next;
-      });
+      currentProgress += 100 / (duration / 100);
+      if (currentProgress >= 100) {
+        if (progressTimer.current) clearInterval(progressTimer.current);
+        goNext();
+        return;
+      }
+      setProgress(currentProgress);
     }, 100);
     return () => { if (progressTimer.current) clearInterval(progressTimer.current); };
   }, [index, current?.duration, goNext]);
@@ -427,8 +435,8 @@ function FullScreenStoryViewer({
           {current.caption && (
             <p className="text-sm text-white/90 mb-2 max-w-2xl">{current.caption}</p>
           )}
-          {current.vehicleTitle && (
-            <Link to="/vehicle/$id" params={{ id: current.vehicleId! }} onClick={onClose} className="inline-block text-xs text-gold border border-gold/30 rounded-full px-3 py-1 hover:bg-gold/10 transition">
+          {current.vehicleTitle && current.vehicleId && (
+            <Link to="/vehicle/$id" params={{ id: current.vehicleId }} onClick={onClose} className="inline-block text-xs text-gold border border-gold/30 rounded-full px-3 py-1 hover:bg-gold/10 transition">
               {current.vehicleTitle}
             </Link>
           )}

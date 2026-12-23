@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { onValue, ref, off, update, get, runTransaction, remove, set, push } from "firebase/database";
-import { auth as firebaseAuth, getFirebaseActorId, realtimeDb } from "@/lib/firebase";
+import { auth as firebaseAuth, FIREBASE_DATABASE_URL, realtimeDb } from "@/lib/firebase";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -43,16 +43,98 @@ function ReelsPage() {
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
-    if (!realtimeDb) {
-      setError(true);
-      setLoading(false);
-      return;
-    }
-
     let isCurrent = true;
-    const reelsRef = ref(realtimeDb, "reels");
     setError(false);
     setLoading(true);
+
+    const parseReelsAndProfiles = async (
+      data: Record<string, unknown> | null,
+      profilesData: Record<string, unknown> | null,
+    ) => {
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        if (!isCurrent) return;
+        setReels([]);
+        setLoading(false);
+        return;
+      }
+
+      const reelList: Reel[] = Object.entries(data)
+        .filter(([, value]) => Boolean(value && typeof value === "object"))
+        .map(([id, raw]) => {
+          const value = raw as Record<string, unknown>;
+          return {
+            id,
+            authorId: typeof value.authorId === "string" ? value.authorId : "",
+            authorPhone: typeof value.authorPhone === "string" ? value.authorPhone : "",
+            videoUrl: typeof value.videoUrl === "string" ? value.videoUrl : "",
+            caption: typeof value.caption === "string" ? value.caption : null,
+            vehicleId: typeof value.vehicleId === "string" ? value.vehicleId : null,
+            likesCount: Number(value.likesCount) || 0,
+            viewsCount: Number(value.viewsCount) || 0,
+            createdAt: typeof value.createdAt === "number" ? new Date(value.createdAt).toISOString() : typeof value.createdAt === "string" ? value.createdAt : new Date(0).toISOString(),
+          };
+        })
+        .filter((reel) => Boolean(reel.id && reel.videoUrl));
+
+      reelList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      const normalizeDigits = (val: string) => val.replace(/\D/g, "").replace(/^213/, "0");
+      const profileEntries = profilesData && typeof profilesData === "object" && !Array.isArray(profilesData)
+        ? Object.entries(profilesData).filter(([, value]) => value && typeof value === "object")
+        : [];
+
+      const findAuthor = (reel: Reel) => {
+        const direct = profilesData && reel.authorId ? profilesData[reel.authorId] : null;
+        if (direct && typeof direct === "object") {
+          const p = direct as Record<string, unknown>;
+          return {
+            first_name: typeof p.first_name === "string" ? p.first_name : "",
+            last_name: typeof p.last_name === "string" ? p.last_name : "",
+            phone: typeof p.phone === "string" ? p.phone : reel.authorPhone,
+          };
+        }
+        const target = reel.authorPhone ? normalizeDigits(reel.authorPhone) : "";
+        if (target) {
+          const matched = profileEntries.find(([, raw]) => {
+            const p = raw as Record<string, unknown>;
+            return typeof p.phone === "string" && normalizeDigits(p.phone) === target;
+          });
+          if (matched) {
+            const p = matched[1] as Record<string, unknown>;
+            return {
+              first_name: typeof p.first_name === "string" ? p.first_name : "",
+              last_name: typeof p.last_name === "string" ? p.last_name : "",
+              phone: typeof p.phone === "string" ? p.phone : reel.authorPhone,
+            };
+          }
+        }
+        return undefined;
+      };
+
+      if (!isCurrent) return;
+      setReels(reelList.map((reel) => ({ ...reel, author: findAuthor(reel) })));
+      setError(false);
+      setLoading(false);
+    };
+
+    if (!realtimeDb) {
+      Promise.all([
+        fetch(`${FIREBASE_DATABASE_URL}/reels.json`).then((r) => (r.ok ? r.json() : null)),
+        fetch(`${FIREBASE_DATABASE_URL}/publicProfiles.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      ])
+        .then(([reelsJson, profilesJson]) => parseReelsAndProfiles(reelsJson as Record<string, unknown> | null, profilesJson as Record<string, unknown> | null))
+        .catch((err) => {
+          if (!isCurrent) return;
+          console.error("[v0] Failed to load reels via REST", err);
+          setReels([]);
+          setError(true);
+          setLoading(false);
+        });
+      return () => { isCurrent = false; };
+    }
+
+    const database = realtimeDb;
+    const reelsRef = ref(database, "reels");
 
     const timeoutId = window.setTimeout(() => {
       if (!isCurrent) return;
@@ -60,9 +142,9 @@ function ReelsPage() {
       setLoading(false);
     }, 12000);
 
-    const fail = (error: unknown) => {
+    const fail = (err: unknown) => {
       if (!isCurrent) return;
-      console.error("[v0] Failed to load reels", error);
+      console.error("[v0] Failed to load reels", err);
       window.clearTimeout(timeoutId);
       setReels([]);
       setError(true);
@@ -71,60 +153,15 @@ function ReelsPage() {
 
     const handleSnapshot = async (snapshot: { val: () => Record<string, unknown> | null }) => {
       try {
-        const data = snapshot.val();
-        if (!data) {
-          if (!isCurrent) return;
-          window.clearTimeout(timeoutId);
-          setReels([]);
-          setLoading(false);
-          return;
-        }
-
-        const reelList: Reel[] = Object.entries(data)
-          .filter(([, value]) => Boolean(value && typeof value === "object"))
-          .map(([id, raw]) => {
-            const value = raw as Record<string, unknown>;
-            return {
-              id,
-              authorId: typeof value.authorId === "string" ? value.authorId : "",
-              authorPhone: typeof value.authorPhone === "string" ? value.authorPhone : "",
-              videoUrl: typeof value.videoUrl === "string" ? value.videoUrl : "",
-              caption: typeof value.caption === "string" ? value.caption : null,
-              vehicleId: typeof value.vehicleId === "string" ? value.vehicleId : null,
-              likesCount: Number(value.likesCount) || 0,
-              viewsCount: Number(value.viewsCount) || 0,
-              createdAt: typeof value.createdAt === "number" ? new Date(value.createdAt).toISOString() : typeof value.createdAt === "string" ? value.createdAt : new Date(0).toISOString(),
-            };
-          })
-          .filter((reel) => Boolean(reel.id && reel.videoUrl));
-
-        reelList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-        const authorPhones = Array.from(new Set(reelList.map((reel) => reel.authorPhone).filter(Boolean)));
-        const profileResults = await Promise.allSettled(
-          authorPhones.map((phone) => get(ref(realtimeDb, `users/${phone}`))),
-        );
+        const profilesSnap = await get(ref(database, "publicProfiles")).catch(() => null);
         if (!isCurrent) return;
-
-        const profileMap = new Map<string, { first_name: string; last_name: string; phone: string }>();
-        authorPhones.forEach((phone, index) => {
-          const result = profileResults[index];
-          if (result?.status === "fulfilled" && result.value.exists()) {
-            const profile = result.value.val();
-            profileMap.set(phone, {
-              first_name: typeof profile?.first_name === "string" ? profile.first_name : "",
-              last_name: typeof profile?.last_name === "string" ? profile.last_name : "",
-              phone,
-            });
-          }
-        });
-
         window.clearTimeout(timeoutId);
-        setReels(reelList.map((reel) => ({ ...reel, author: profileMap.get(reel.authorPhone) })));
-        setError(false);
-        setLoading(false);
-      } catch (error) {
-        fail(error);
+        await parseReelsAndProfiles(
+          snapshot.val(),
+          profilesSnap?.exists() ? (profilesSnap.val() as Record<string, unknown>) : null,
+        );
+      } catch (err) {
+        fail(err);
       }
     };
 
@@ -132,7 +169,7 @@ function ReelsPage() {
     return () => {
       isCurrent = false;
       window.clearTimeout(timeoutId);
-      off(reelsRef);
+      off(reelsRef, "value", handleSnapshot);
     };
   }, [retryKey]);
 
@@ -206,8 +243,6 @@ function ReelCard({ reel, currentUserId, isAdmin, index, total, onRefresh }: { r
   const canEdit = isOwner || isAdmin;
 
   useEffect(() => {
-    const database = realtimeDb;
-    if (!database) return;
     const video = videoRef.current;
     const container = containerRef.current;
     if (!video || !container) return;
@@ -217,10 +252,10 @@ function ReelCard({ reel, currentUserId, isAdmin, index, total, onRefresh }: { r
         for (const entry of entries) {
           if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
             video.play().then(() => setPlaying(true)).catch(() => {});
-            if (!viewedRef.current) {
+            if (!viewedRef.current && realtimeDb) {
               viewedRef.current = true;
               try {
-                const result = await runTransaction(ref(database, `reels/${reel.id}/viewsCount`), (current) => (Number(current) || 0) + 1);
+                const result = await runTransaction(ref(realtimeDb, `reels/${reel.id}/viewsCount`), (current) => (Number(current) || 0) + 1);
                 setViews(Number(result.snapshot.val()) || 0);
               } catch (e) {
                 console.error("Failed to increment views:", e);
@@ -242,22 +277,17 @@ function ReelCard({ reel, currentUserId, isAdmin, index, total, onRefresh }: { r
   useEffect(() => {
     const database = realtimeDb;
     if (!database) return;
-    let cancelled = false;
-    let likedRef: ReturnType<typeof ref> | undefined;
-    let handleValue: ((snapshot: { val: () => unknown }) => void) | undefined;
-    void getFirebaseActorId().then((uid) => {
-      if (cancelled) return;
-      setActorId(uid);
-      likedRef = ref(database, `reels/${reel.id}/likedBy`);
-      handleValue = (snapshot) => {
-        const users = snapshot.val();
-        const likedUsers = users && typeof users === "object" ? users as Record<string, unknown> : {};
-        setLiked(Object.prototype.hasOwnProperty.call(likedUsers, uid));
-        setLikes(Object.keys(likedUsers).length);
-      };
-      onValue(likedRef, handleValue, (error) => console.error("[v0] Reel like status read failed", error));
-    }).catch((error) => console.error("[v0] Firebase sign-in failed", error));
-    return () => { cancelled = true; if (likedRef && handleValue) off(likedRef, "value", handleValue); };
+    const uid = firebaseAuth?.currentUser && !firebaseAuth.currentUser.isAnonymous ? firebaseAuth.currentUser.uid : null;
+    setActorId(uid ?? "");
+    const likedRef = ref(database, `reels/${reel.id}/likedBy`);
+    const handleValue = (snapshot: { val: () => unknown }) => {
+      const users = snapshot.val();
+      const likedUsers = users && typeof users === "object" ? users as Record<string, unknown> : {};
+      setLiked(uid ? Object.prototype.hasOwnProperty.call(likedUsers, uid) : false);
+      setLikes(Object.keys(likedUsers).length);
+    };
+    onValue(likedRef, handleValue, (error) => console.error("[v0] Reel like status read failed", error));
+    return () => off(likedRef, "value", handleValue);
   }, [reel.id]);
 
   const togglePlay = useCallback(() => {
@@ -274,7 +304,7 @@ function ReelCard({ reel, currentUserId, isAdmin, index, total, onRefresh }: { r
   const handleLike = async () => {
     const database = realtimeDb;
     if (!database || !actorId || firebaseAuth?.currentUser?.uid !== actorId) {
-      toast.error("جارٍ الاتصال بحساب Firebase. أعد المحاولة بعد لحظة.");
+      toast.error("يرجى تسجيل الدخول للمتابعة.");
       return;
     }
     const newLiked = !liked;

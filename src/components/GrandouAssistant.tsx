@@ -57,7 +57,15 @@ export function GrandouAssistant() {
         const { value, done } = await reader.read();
         if (done) break;
         streamedText += decoder.decode(value, { stream: true });
-        const cleanText = streamedText.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g, "");
+        const cleanText = Array.from(streamedText)
+          .filter((ch) => {
+            const code = ch.charCodeAt(0);
+            return (
+              code !== 0xfffd &&
+              (code >= 0x20 || code === 0x09 || code === 0x0a || code === 0x0d)
+            );
+          })
+          .join("");
         setMessages([...nextMessages, { role: "model", text: cleanText }]);
       }
       streamedText += decoder.decode();

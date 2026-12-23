@@ -93,8 +93,13 @@ function MyListingsPage() {
       setIsLoading(false);
     };
 
-    onValue(vehiclesRef, handleSnapshot);
-    return () => off(vehiclesRef);
+    const handleError = () => {
+      setListings([]);
+      setIsLoading(false);
+    };
+
+    onValue(vehiclesRef, handleSnapshot, handleError);
+    return () => off(vehiclesRef, "value", handleSnapshot);
   }, [user]);
 
   if (loading) return <div className="py-24 text-center text-muted-foreground">Loading…</div>;
@@ -110,30 +115,42 @@ function MyListingsPage() {
   }
 
   const markSold = async (id: string) => {
+    if (!realtimeDb) {
+      toast.error("Database is unavailable");
+      return;
+    }
     try {
       await set(ref(realtimeDb, `vehicles/${id}/status`), "sold");
       toast.success("Marked as sold");
-    } catch (e: any) {
-      toast.error(e.message ?? "Failed to update listing");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to update listing");
     }
   };
 
   const markActive = async (id: string) => {
+    if (!realtimeDb) {
+      toast.error("Database is unavailable");
+      return;
+    }
     try {
       await set(ref(realtimeDb, `vehicles/${id}/status`), "pending");
       toast.success("Listing submitted for review");
-    } catch (e: any) {
-      toast.error(e.message ?? "Failed to update listing");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to update listing");
     }
   };
 
   const removeListing = async (id: string) => {
+    if (!realtimeDb) {
+      toast.error("Database is unavailable");
+      return;
+    }
     if (!confirm("Delete this listing permanently?")) return;
     try {
       await remove(ref(realtimeDb, `vehicles/${id}`));
       toast.success("Listing deleted");
-    } catch (e: any) {
-      toast.error(e.message ?? "Failed to delete listing");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to delete listing");
     }
   };
 

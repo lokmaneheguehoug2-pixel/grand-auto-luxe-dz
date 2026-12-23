@@ -100,6 +100,7 @@ const Carousel = React.forwardRef<
     api.on("select", onSelect);
 
     return () => {
+      api?.off("reInit", onSelect);
       api?.off("select", onSelect);
     };
   }, [api, onSelect]);
@@ -119,6 +120,7 @@ const Carousel = React.forwardRef<
     >
       <div
         ref={ref}
+        dir="ltr"
         onKeyDownCapture={handleKeyDown}
         className={cn("relative", className)}
         role="region"

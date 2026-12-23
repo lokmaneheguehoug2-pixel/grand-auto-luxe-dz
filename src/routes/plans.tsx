@@ -61,19 +61,6 @@ const PLANS = [
     popular: false,
   },
   {
-    id: "individual-yearly",
-    planId: "individual-yearly",
-    name: "برو فردية",
-    nameEn: "Individual Pro",
-    period: "سنوي",
-    periodEn: "Yearly",
-    icon: Zap,
-    price: SUBSCRIPTION_PRICES.individualYearly,
-    features: ["إدارة إعلاناتك الفردية", "حتى 30 صورة للإعلان", "نشر Reels وفق أهلية الحساب", "وفر شهرين"],
-    featuresEn: ["Manage your individual listings", "Up to 30 photos per listing", "Reels subject to account eligibility", "Save 2 months"],
-    popular: false,
-  },
-  {
     id: "showroom-monthly",
     planId: "showroom-monthly",
     name: "برو معرض",
@@ -99,19 +86,6 @@ const PLANS = [
       "Activation after payment review",
     ],
     popular: true,
-  },
-  {
-    id: "showroom-yearly",
-    planId: "showroom-yearly",
-    name: "برو معرض",
-    nameEn: "Showroom Pro",
-    period: "سنوي",
-    periodEn: "Yearly",
-    icon: Building2,
-    price: SUBSCRIPTION_PRICES.showroomYearly,
-    features: ["ملف مخصص للمعرض", "إدارة مخزون المعرض", "التوثيق بعد مراجعة الإدارة فقط", "وفر 5,000 دج"],
-    featuresEn: ["Dedicated showroom profile", "Manage showroom inventory", "Verification only after admin review", "Save 5,000 DZD"],
-    popular: false,
   },
 ];
 
@@ -185,7 +159,6 @@ function PlansPage() {
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mb-12">
           {PLANS.map((plan) => {
             const Icon = plan.icon;
-            const isYearly = plan.id.endsWith("-yearly");
             const isFree = plan.id === "free";
 
             return (
@@ -232,7 +205,7 @@ function PlansPage() {
                       <span className="text-white/60 text-sm">DZD</span>
                     </div>
                     <div className="text-xs text-white/40">
-                      {isYearly ? Math.round(plan.price / 12).toLocaleString() + " DZD/شهر" : plan.periodEn}
+                      {plan.periodEn}
                     </div>
                   </div>
 

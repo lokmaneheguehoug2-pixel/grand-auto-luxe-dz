@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/use-auth";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -221,8 +221,10 @@ function AnalyticsWidget() {
   });
 
   useEffect(() => {
-    const usersRef = ref(realtimeDb, "users");
-    const vehiclesRef = ref(realtimeDb, "vehicles");
+    const database = realtimeDb;
+    if (!database) return;
+    const usersRef = ref(database, "users");
+    const vehiclesRef = ref(database, "vehicles");
 
     const handleUsers = (snapshot: { val: () => Record<string, FirebaseUser> | null }) => {
       const data = snapshot.val();
@@ -248,12 +250,12 @@ function AnalyticsWidget() {
       }
     };
 
-    onValue(usersRef, handleUsers);
-    onValue(vehiclesRef, handleVehicles);
+    onValue(usersRef, handleUsers, () => {});
+    onValue(vehiclesRef, handleVehicles, () => {});
 
     return () => {
-      off(usersRef);
-      off(vehiclesRef);
+      off(usersRef, "value", handleUsers);
+      off(vehiclesRef, "value", handleVehicles);
     };
   }, []);
 
@@ -279,9 +281,7 @@ function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType
 
 const ACTIVATION_PLANS = [
   { id: "individual-monthly", label: "Individual Monthly", amount: 1000, days: 30, tier: "individual" as const },
-  { id: "individual-yearly", label: "Individual Yearly", amount: 10000, days: 365, tier: "individual" as const },
   { id: "showroom-monthly", label: "Showroom Monthly", amount: 2500, days: 30, tier: "showroom" as const },
-  { id: "showroom-yearly", label: "Showroom Yearly", amount: 25000, days: 365, tier: "showroom" as const },
 ];
 
 function UsersManagementTab() {
@@ -299,7 +299,13 @@ function UsersManagementTab() {
   const [revoking, setRevoking] = useState<string | null>(null);
 
   useEffect(() => {
-    const usersRef = ref(realtimeDb, "users");
+    const database = realtimeDb;
+    if (!database) {
+      setUsers([]);
+      setLoading(false);
+      return;
+    }
+    const usersRef = ref(database, "users");
     const handleSnapshot = (snapshot: { val: () => Record<string, FirebaseUser> | null }) => {
       try {
         const data = snapshot.val();
@@ -327,8 +333,12 @@ function UsersManagementTab() {
       }
       setLoading(false);
     };
-    onValue(usersRef, handleSnapshot);
-    return () => off(usersRef);
+    const handleError = () => {
+      setUsers([]);
+      setLoading(false);
+    };
+    onValue(usersRef, handleSnapshot, handleError);
+    return () => off(usersRef, "value", handleSnapshot);
   }, []);
 
   const toggleBan = async (user: FirebaseUser, ban: boolean) => {
@@ -588,14 +598,24 @@ function ListingsTab() {
   const [deleteVehicle, setDeleteVehicle] = useState<FirebaseVehicle | null>(null);
 
   useEffect(() => {
-    const vehiclesRef = ref(realtimeDb, "vehicles");
+    const database = realtimeDb;
+    if (!database) {
+      setVehicles([]);
+      setLoading(false);
+      return;
+    }
+    const vehiclesRef = ref(database, "vehicles");
     const handleSnapshot = (snapshot: { val: () => Record<string, FirebaseVehicle & { [key: string]: any }> | null }) => {
       const data = snapshot.val();
       if (data) { const vehiclesList = Object.entries(data).map(([id, v]) => ({ ...v, id })); const sorted = vehiclesList.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()); setVehicles(sorted); } else { setVehicles([]); }
       setLoading(false);
     };
-    onValue(vehiclesRef, handleSnapshot);
-    return () => off(vehiclesRef);
+    const handleError = () => {
+      setVehicles([]);
+      setLoading(false);
+    };
+    onValue(vehiclesRef, handleSnapshot, handleError);
+    return () => off(vehiclesRef, "value", handleSnapshot);
   }, []);
 
   const triggerSocialPublish = async (vehicle: FirebaseVehicle) => {
@@ -626,10 +646,12 @@ function ListingsTab() {
   };
 
   const updateVehicleStatus = async (vehicle: FirebaseVehicle, status: "active" | "rejected" | "sold") => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     try { await set(ref(realtimeDb, `vehicles/${vehicle.id}/status`), status); setVehicles(vehicles.map((v) => v.id === vehicle.id ? { ...v, status } : v)); toast.success(`Vehicle ${status}`); if (reviewVehicle?.id === vehicle.id) setReviewVehicle({ ...reviewVehicle, status }); if (status === "active") triggerSocialPublish(vehicle); } catch (err) { toast.error("Failed to update vehicle"); }
   };
 
   const deleteVehiclePermanent = async (vehicle: FirebaseVehicle) => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     try { await remove(ref(realtimeDb, `vehicles/${vehicle.id}`)); setVehicles(vehicles.filter((v) => v.id !== vehicle.id)); setDeleteVehicle(null); if (reviewVehicle?.id === vehicle.id) setReviewVehicle(null); toast.success("Vehicle deleted permanently"); } catch (err) { toast.error("Failed to delete vehicle"); }
   };
 
@@ -679,28 +701,40 @@ function ReelsModerationTab() {
   const [deleteReel, setDeleteReel] = useState<FirebaseReel | null>(null);
 
   useEffect(() => {
-    const reelsRef = ref(realtimeDb, "reels");
+    const database = realtimeDb;
+    if (!database) {
+      setReels([]);
+      setLoading(false);
+      return;
+    }
+    const reelsRef = ref(database, "reels");
     const handleSnapshot = async (snapshot: { val: () => Record<string, any> | null }) => {
       const data = snapshot.val();
       if (!data) { setReels([]); setLoading(false); return; }
       const reelList: FirebaseReel[] = Object.entries(data).map(([id, v]) => ({ id, authorId: v.authorId || "", authorPhone: v.authorPhone || "", videoUrl: v.videoUrl || "", caption: v.caption || null, vehicleId: v.vehicleId || null, status: v.status || "active", likesCount: Number(v.likesCount) || 0, viewsCount: Number(v.viewsCount) || 0, createdAt: v.createdAt || new Date().toISOString() }));
       reelList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       const authorPhones = Array.from(new Set(reelList.map((r) => r.authorPhone).filter(Boolean)));
-      const profileSnaps = await Promise.all(authorPhones.map((phone) => get(ref(realtimeDb, `users/${phone}`)).catch(() => null)));
+      const profileSnaps = await Promise.all(authorPhones.map((phone) => get(ref(database, `users/${phone}`)).catch(() => null)));
       const profileMap = new Map<string, any>();
       authorPhones.forEach((phone, i) => { if (profileSnaps[i]?.exists()) profileMap.set(phone, profileSnaps[i].val()); });
       setReels(reelList.map((r) => ({ ...r, author: profileMap.get(r.authorPhone) || null })));
       setLoading(false);
     };
-    onValue(reelsRef, handleSnapshot);
-    return () => off(reelsRef);
+    const handleError = () => {
+      setReels([]);
+      setLoading(false);
+    };
+    onValue(reelsRef, handleSnapshot, handleError);
+    return () => off(reelsRef, "value", handleSnapshot);
   }, []);
 
   const updateReelStatus = async (reel: FirebaseReel, status: "active" | "rejected") => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     try { await set(ref(realtimeDb, `reels/${reel.id}/status`), status); setReels(reels.map((r) => r.id === reel.id ? { ...r, status } : r)); toast.success(`Reel ${status}`); if (reviewReel?.id === reel.id) setReviewReel({ ...reviewReel, status }); } catch (err) { toast.error("Failed to update reel"); }
   };
 
   const deleteReelPermanent = async (reel: FirebaseReel) => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     try { await remove(ref(realtimeDb, `reels/${reel.id}`)); setReels(reels.filter((r) => r.id !== reel.id)); setDeleteReel(null); if (reviewReel?.id === reel.id) setReviewReel(null); toast.success("Reel deleted permanently"); } catch (err) { toast.error("Failed to delete reel"); }
   };
 
@@ -736,7 +770,13 @@ function ReportsTab() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const reportsRef = ref(realtimeDb, "reports");
+    const database = realtimeDb;
+    if (!database) {
+      setReports([]);
+      setLoading(false);
+      return;
+    }
+    const reportsRef = ref(database, "reports");
     const handleSnapshot = (snapshot: { val: () => Record<string, Report> | null }) => {
       const data = snapshot.val();
       if (data) {
@@ -745,19 +785,26 @@ function ReportsTab() {
       } else { setReports([]); }
       setLoading(false);
     };
-    onValue(reportsRef, handleSnapshot);
-    return () => off(reportsRef);
+    const handleError = () => {
+      setReports([]);
+      setLoading(false);
+    };
+    onValue(reportsRef, handleSnapshot, handleError);
+    return () => off(reportsRef, "value", handleSnapshot);
   }, []);
 
   const resolveReport = async (report: Report) => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     try { await set(ref(realtimeDb, `reports/${report.id}/status`), "resolved"); setReports(reports.map((r) => r.id === report.id ? { ...r, status: "resolved" } : r)); toast.success("Report resolved"); } catch { toast.error("Failed to resolve"); }
   };
 
   const dismissReport = async (report: Report) => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     try { await set(ref(realtimeDb, `reports/${report.id}/status`), "dismissed"); setReports(reports.map((r) => r.id === report.id ? { ...r, status: "dismissed" } : r)); toast.success("Report dismissed"); } catch { toast.error("Failed to dismiss"); }
   };
 
   const deleteReport = async (report: Report) => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     try { await remove(ref(realtimeDb, `reports/${report.id}`)); setReports(reports.filter((r) => r.id !== report.id)); toast.success("Report deleted"); } catch { toast.error("Failed to delete"); }
   };
 
@@ -783,7 +830,13 @@ function ReportsTab() {
                 <p className="text-sm text-muted-foreground mt-1">"{r.reason}"</p>
               </div>
               <div className="flex gap-2 shrink-0">
-                {r.contentType === "vehicle" && <Button variant="outline" size="sm" onClick={() => window.open(`/vehicle/${r.contentId}`, "_blank")}><Eye className="h-4 w-4" /></Button>}
+                {r.contentType === "vehicle" && r.contentId && (
+                  <Button asChild variant="outline" size="sm">
+                    <Link to="/vehicle/$id" params={{ id: r.contentId }}>
+                      <Eye className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                )}
                 {r.status === "pending" && (<><Button variant="gold" size="sm" onClick={() => resolveReport(r)}><Check className="h-4 w-4" /></Button><Button variant="ghost" size="sm" onClick={() => dismissReport(r)}><X className="h-4 w-4" /></Button></>)}
                 <Button variant="destructive" size="sm" onClick={() => deleteReport(r)}><Trash2 className="h-4 w-4" /></Button>
               </div>
@@ -802,7 +855,13 @@ function PromoCodesTab() {
   const [newPromo, setNewPromo] = useState({ code: "", tier: "individual" as "individual" | "showroom", days_granted: 7, max_uses: 100 });
 
   useEffect(() => {
-    const promosRef = ref(realtimeDb, "promo_codes");
+    const database = realtimeDb;
+    if (!database) {
+      setPromoCodes([]);
+      setLoading(false);
+      return;
+    }
+    const promosRef = ref(database, "promo_codes");
     const handleSnapshot = (snapshot: { val: () => Record<string, any> | null }) => {
       try {
         const data = snapshot.val();
@@ -812,17 +871,22 @@ function PromoCodesTab() {
       } catch (err) { setPromoCodes([]); }
       setLoading(false);
     };
-    onValue(promosRef, handleSnapshot);
-    return () => off(promosRef);
+    const handleError = () => {
+      setPromoCodes([]);
+      setLoading(false);
+    };
+    onValue(promosRef, handleSnapshot, handleError);
+    return () => off(promosRef, "value", handleSnapshot);
   }, []);
 
   const createPromoCode = async () => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     if (!newPromo.code || newPromo.code.length < 3) { toast.error("Code too short"); return; }
     try { const promoRef = push(ref(realtimeDb, "promo_codes")); const promo: PromoCode = { id: promoRef.key!, code: newPromo.code.toUpperCase(), tier: newPromo.tier, days_granted: newPromo.days_granted, max_uses: newPromo.max_uses, uses_count: 0, expires_at: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), created_at: new Date().toISOString(), is_active: true }; await set(promoRef, promo); setPromoCodes([...promoCodes, promo]); setShowCreate(false); setNewPromo({ code: "", tier: "individual", days_granted: 7, max_uses: 100 }); toast.success("Created"); } catch { toast.error("Failed"); }
   };
 
-  const deletePromoCode = async (id: string) => { try { await remove(ref(realtimeDb, `promo_codes/${id}`)); setPromoCodes(promoCodes.filter((p) => p.id !== id)); toast.success("Deleted"); } catch { toast.error("Failed"); } };
-  const toggleActive = async (promo: PromoCode) => { try { await set(ref(realtimeDb, `promo_codes/${promo.id}/is_active`), !promo.is_active); setPromoCodes(promoCodes.map((p) => p.id === promo.id ? { ...p, is_active: !promo.is_active } : p)); toast.success("Updated"); } catch { toast.error("Failed"); } };
+  const deletePromoCode = async (id: string) => { if (!realtimeDb) { toast.error("Firebase is unavailable"); return; } try { await remove(ref(realtimeDb, `promo_codes/${id}`)); setPromoCodes(promoCodes.filter((p) => p.id !== id)); toast.success("Deleted"); } catch { toast.error("Failed"); } };
+  const toggleActive = async (promo: PromoCode) => { if (!realtimeDb) { toast.error("Firebase is unavailable"); return; } try { await set(ref(realtimeDb, `promo_codes/${promo.id}/is_active`), !promo.is_active); setPromoCodes(promoCodes.map((p) => p.id === promo.id ? { ...p, is_active: !promo.is_active } : p)); toast.success("Updated"); } catch { toast.error("Failed"); } };
 
   if (loading) return <div className="py-10 text-center text-muted-foreground">Loading...</div>;
 
@@ -842,18 +906,29 @@ function BroadcastTab() {
   const [body, setBody] = useState("");
 
   useEffect(() => {
-    const broadcastsRef = ref(realtimeDb, "broadcasts");
+    const database = realtimeDb;
+    if (!database) {
+      setBroadcasts([]);
+      setLoading(false);
+      return;
+    }
+    const broadcastsRef = ref(database, "broadcasts");
     const handleSnapshot = (snapshot: { val: () => Record<string, Broadcast> | null }) => {
       const data = snapshot.val();
       if (data) setBroadcasts(Object.values(data).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
       else setBroadcasts([]);
       setLoading(false);
     };
-    onValue(broadcastsRef, handleSnapshot);
-    return () => off(broadcastsRef);
+    const handleError = () => {
+      setBroadcasts([]);
+      setLoading(false);
+    };
+    onValue(broadcastsRef, handleSnapshot, handleError);
+    return () => off(broadcastsRef, "value", handleSnapshot);
   }, []);
 
   const sendBroadcast = async () => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     if (!title.trim() || !body.trim()) { toast.error("Required"); return; }
     try { const broadcastRef = push(ref(realtimeDb, "broadcasts")); const broadcast: Broadcast = { id: broadcastRef.key!, title, body, created_at: new Date().toISOString(), sent_by: "admin" }; await set(broadcastRef, broadcast); setBroadcasts([broadcast, ...broadcasts]); setTitle(""); setBody(""); toast.success("Sent"); } catch { toast.error("Failed"); }
   };
@@ -874,13 +949,25 @@ function SettingsTab() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const settingsRef = ref(realtimeDb, "site_settings");
+    const database = realtimeDb;
+    if (!database) {
+      setLoading(false);
+      return;
+    }
+    const settingsRef = ref(database, "site_settings");
     const handleSnapshot = (snapshot: { val: () => SiteSettings | null }) => { const data = snapshot.val(); if (data) setSettings(prev => ({ ...prev, ...data })); setLoading(false); };
-    onValue(settingsRef, handleSnapshot);
-    return () => off(settingsRef);
+    const handleError = () => {
+      setLoading(false);
+    };
+    onValue(settingsRef, handleSnapshot, handleError);
+    return () => off(settingsRef, "value", handleSnapshot);
   }, []);
 
   const saveSettings = async () => {
+    if (!realtimeDb) {
+      toast.error("Firebase is unavailable");
+      return;
+    }
     setSaving(true);
     try {
       await set(ref(realtimeDb, "site_settings"), settings);
@@ -980,13 +1067,23 @@ function AnalyticsTab() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const loadStats = async () => {
-      const usersSnap = await get(ref(realtimeDb, "users"));
-      const vehiclesSnap = await get(ref(realtimeDb, "vehicles"));
-      const users = usersSnap.val() ? Object.values(usersSnap.val()) as FirebaseUser[] : [];
-      const vehicles = vehiclesSnap.val() ? Object.values(vehiclesSnap.val()) as FirebaseVehicle[] : [];
-      setAnalytics({ totalUsers: users.length, activeSubscriptions: users.filter((u) => u.subscription_status === "active").length, trialUsers: users.filter((u) => u.subscription_status === "trial").length, totalVehicles: vehicles.length });
+    const database = realtimeDb;
+    if (!database) {
       setLoading(false);
+      return;
+    }
+    const loadStats = async () => {
+      try {
+        const usersSnap = await get(ref(database, "users"));
+        const vehiclesSnap = await get(ref(database, "vehicles"));
+        const users = usersSnap.val() ? Object.values(usersSnap.val()) as FirebaseUser[] : [];
+        const vehicles = vehiclesSnap.val() ? Object.values(vehiclesSnap.val()) as FirebaseVehicle[] : [];
+        setAnalytics({ totalUsers: users.length, activeSubscriptions: users.filter((u) => u.subscription_status === "active").length, trialUsers: users.filter((u) => u.subscription_status === "trial").length, totalVehicles: vehicles.length });
+      } catch {
+        setAnalytics({ totalUsers: 0, activeSubscriptions: 0, trialUsers: 0, totalVehicles: 0 });
+      } finally {
+        setLoading(false);
+      }
     };
     loadStats();
   }, []);
@@ -1086,7 +1183,7 @@ function ReceiptsTab() {
     };
 
     onValue(subsRef, handle, handleError);
-    return () => off(subsRef);
+    return () => off(subsRef, "value", handle);
   }, [retryKey]);
 
   const verifyAndActivate = async (_sub: SubscriptionRecord) => {
@@ -1238,7 +1335,13 @@ function SubscriptionsTab() {
   });
 
   useEffect(() => {
-    const plansRef = ref(realtimeDb, "subscription_plans");
+    const database = realtimeDb;
+    if (!database) {
+      setPlans([]);
+      setLoading(false);
+      return;
+    }
+    const plansRef = ref(database, "subscription_plans");
     const handleSnapshot = (snapshot: { val: () => Record<string, any> | null }) => {
       try {
         const data = snapshot.val();
@@ -1261,11 +1364,16 @@ function SubscriptionsTab() {
       }
       setLoading(false);
     };
-    onValue(plansRef, handleSnapshot);
-    return () => off(plansRef);
+    const handleError = () => {
+      setPlans([]);
+      setLoading(false);
+    };
+    onValue(plansRef, handleSnapshot, handleError);
+    return () => off(plansRef, "value", handleSnapshot);
   }, []);
 
   const createPlan = async () => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     if (!newPlan.name || newPlan.name.length < 2) { toast.error("Name too short"); return; }
     try {
       const planRef = push(ref(realtimeDb, "subscription_plans"));
@@ -1290,6 +1398,7 @@ function SubscriptionsTab() {
   };
 
   const togglePlanActive = async (plan: SubscriptionPlan) => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     try {
       await set(ref(realtimeDb, `subscription_plans/${plan.id}/is_active`), !plan.is_active);
       setPlans(plans.map((p) => p.id === plan.id ? { ...p, is_active: !plan.is_active } : p));
@@ -1300,6 +1409,7 @@ function SubscriptionsTab() {
   };
 
   const deletePlan = async (id: string) => {
+    if (!realtimeDb) { toast.error("Firebase is unavailable"); return; }
     try {
       await remove(ref(realtimeDb, `subscription_plans/${id}`));
       setPlans(plans.filter((p) => p.id !== id));

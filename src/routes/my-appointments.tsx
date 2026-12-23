@@ -43,34 +43,38 @@ function MyAppointmentsPage() {
   const [dataLoading, setDataLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) {
+    const database = realtimeDb;
+    if (!user || !database) {
       setDataLoading(false);
       return;
     }
 
-    const apptsRef = ref(realtimeDb, "appointments");
+    const apptsRef = ref(database, "appointments");
+    const loadedVehicleIds = new Set<string>();
 
     const handleSnapshot = (snapshot: { val: () => Record<string, Appointment> | null }) => {
       const data = snapshot.val();
       if (data) {
         const allAppts = Object.values(data);
-        // Filter to seller's appointments
         const sellerAppts = allAppts.filter((a) => a.seller_id === user.uid);
-        // Sort by date descending
         const sorted = sellerAppts.sort((a, b) =>
           new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
         );
         setAppointments(sorted);
 
-        // Load vehicle data for each appointment
         sorted.forEach(async (apt) => {
-          if (!vehicles[apt.vehicle_id]) {
-            const vSnap = await get(ref(realtimeDb, `vehicles/${apt.vehicle_id}`));
-            if (vSnap.exists()) {
-              setVehicles((prev) => ({
-                ...prev,
-                [apt.vehicle_id]: vSnap.val(),
-              }));
+          if (apt.vehicle_id && !loadedVehicleIds.has(apt.vehicle_id)) {
+            loadedVehicleIds.add(apt.vehicle_id);
+            try {
+              const vSnap = await get(ref(database, `vehicles/${apt.vehicle_id}`));
+              if (vSnap.exists()) {
+                setVehicles((prev) => ({
+                  ...prev,
+                  [apt.vehicle_id]: vSnap.val(),
+                }));
+              }
+            } catch {
+              loadedVehicleIds.delete(apt.vehicle_id);
             }
           }
         });
@@ -80,14 +84,23 @@ function MyAppointmentsPage() {
       setDataLoading(false);
     };
 
-    onValue(apptsRef, handleSnapshot);
-    return () => off(apptsRef);
+    const handleError = () => {
+      setAppointments([]);
+      setDataLoading(false);
+    };
+
+    onValue(apptsRef, handleSnapshot, handleError);
+    return () => off(apptsRef, "value", handleSnapshot);
   }, [user]);
 
-  const updateStatus = async (apt: Appointment, status: string) => {
+  const updateStatus = async (apt: Appointment, status: Appointment["status"]) => {
+    if (!realtimeDb) {
+      toast.error("Database is unavailable");
+      return;
+    }
     try {
       await set(ref(realtimeDb, `appointments/${apt.id}/status`), status);
-      setAppointments(appointments.map((a) => a.id === apt.id ? { ...a, status: status as any } : a));
+      setAppointments((prev) => prev.map((a) => a.id === apt.id ? { ...a, status } : a));
       toast.success("Status updated");
     } catch (e) {
       console.error("Error updating status:", e);

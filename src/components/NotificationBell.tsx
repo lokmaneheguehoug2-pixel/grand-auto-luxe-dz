@@ -20,22 +20,25 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
 
   const load = useCallback(() => {
-    if (!user || !realtimeDb) return;
+    if (!user || !realtimeDb) {
+      setItems([]);
+      return;
+    }
 
     const userNotifRef = ref(realtimeDb, `users/${user.uid}/notifications`);
     const broadcastRef = ref(realtimeDb, "broadcasts");
 
-    const userUnsub = onValue(userNotifRef, (snap) => {
+    const handleNotifs = (snap: { exists: () => boolean; val: () => unknown }) => {
       const personal: Notif[] = [];
       if (snap.exists()) {
-        const data = snap.val() as Record<string, any>;
+        const data = snap.val() as Record<string, Record<string, unknown>>;
         for (const [id, n] of Object.entries(data)) {
           personal.push({
             id,
-            title: n.title || "Notification",
-            body: n.body || null,
-            read: n.read ?? false,
-            created_at: n.created_at || new Date().toISOString(),
+            title: typeof n?.title === "string" ? n.title : "Notification",
+            body: typeof n?.body === "string" ? n.body : null,
+            read: Boolean(n?.read),
+            created_at: typeof n?.created_at === "string" ? n.created_at : new Date().toISOString(),
             kind: "personal",
           });
         }
@@ -44,14 +47,14 @@ export function NotificationBell() {
       get(broadcastRef).then((bSnap) => {
         const broadcasts: Notif[] = [];
         if (bSnap.exists()) {
-          const bData = bSnap.val() as Record<string, any>;
+          const bData = bSnap.val() as Record<string, Record<string, unknown>>;
           for (const [id, b] of Object.entries(bData)) {
             broadcasts.push({
               id: `b-${id}`,
-              title: b.title || "Broadcast",
-              body: b.body || null,
+              title: typeof b?.title === "string" ? b.title : "Broadcast",
+              body: typeof b?.body === "string" ? b.body : null,
               read: false,
-              created_at: b.created_at || new Date().toISOString(),
+              created_at: typeof b?.created_at === "string" ? b.created_at : new Date().toISOString(),
               kind: "broadcast",
             });
           }
@@ -66,9 +69,14 @@ export function NotificationBell() {
         );
         setItems(merged);
       });
-    });
+    };
 
-    return () => off(userNotifRef);
+    const handleError = () => {
+      setItems([]);
+    };
+
+    onValue(userNotifRef, handleNotifs, handleError);
+    return () => off(userNotifRef, "value", handleNotifs);
   }, [user]);
 
   useEffect(() => {

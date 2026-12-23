@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -25,9 +25,7 @@ const CCP_DETAILS = {
 
 const PLANS = [
   { id: "individual-monthly", label: "Individual Monthly · 1,000 DZD", amount: SUBSCRIPTION_PRICES.individualMonthly },
-  { id: "individual-yearly", label: "Individual Yearly · 10,000 DZD", amount: SUBSCRIPTION_PRICES.individualYearly },
   { id: "showroom-monthly", label: "Showroom Monthly · 2,500 DZD", amount: SUBSCRIPTION_PRICES.showroomMonthly },
-  { id: "showroom-yearly", label: "Showroom Yearly · 25,000 DZD", amount: SUBSCRIPTION_PRICES.showroomYearly },
 ] as const;
 
 function CopyRow({ label, value }: { label: string; value: string }) {
@@ -68,9 +66,20 @@ function CheckoutPage() {
 
   const [plan, setPlan] = useState<string>(planFromState);
   const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [senderPhone, setSenderPhone] = useState(user?.phone ?? "");
   const [transactionReference, setTransactionReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!file) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
   const selected = PLANS.find((p) => p.id === plan) || PLANS[0];
   const pinAmount = pinDays * SUBSCRIPTION_PRICES.pinPerDay;
@@ -190,7 +199,7 @@ function CheckoutPage() {
                   : "border-white/10 bg-charcoal/40 hover:border-gold/30"
               }`}
             >
-              <div className="text-xs text-white/60">{p.id.includes("yearly") ? "Yearly · سنوي" : "Monthly · شهري"}</div>
+              <div className="text-xs text-white/60">Monthly · شهري</div>
               <div className="font-medium">{p.amount.toLocaleString()} DZD</div>
             </button>
           ))}
@@ -231,10 +240,10 @@ function CheckoutPage() {
         </div>
 
         {/* Image Preview */}
-        {file && (
+        {previewUrl && (
           <div className="mt-4">
             <img
-              src={URL.createObjectURL(file)}
+              src={previewUrl}
               alt="Receipt preview"
               className="max-h-48 rounded-lg border border-gold/20"
             />

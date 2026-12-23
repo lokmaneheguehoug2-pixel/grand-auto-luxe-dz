@@ -16,6 +16,7 @@ import {
 } from "firebase/auth";
 import { get, onValue, ref, serverTimestamp, set } from "firebase/database";
 import { auth, realtimeDb } from "@/lib/firebase";
+import { claimAdminByEmail } from "@/lib/api/admin.functions";
 
 export type SubscriptionTier =
   "individual" | "showroom" | "basic" | "pro" | "dealer" | null;
@@ -56,6 +57,31 @@ type AuthState = {
   signOut: () => Promise<void>;
   reloadProfile: () => Promise<void>;
 };
+
+export function normalizePhone(raw: unknown): string {
+  let digits = String(raw ?? "").replace(/[^\d+]/g, "");
+  if (digits.startsWith("+213")) digits = `0${digits.slice(4)}`;
+  else if (digits.startsWith("00213")) digits = `0${digits.slice(5)}`;
+  else if (digits.startsWith("213") && digits.length === 12)
+    digits = `0${digits.slice(3)}`;
+  else if (!digits.startsWith("0") && /^[567]\d{8}$/.test(digits))
+    digits = `0${digits}`;
+  return digits.replace(/\D/g, "");
+}
+
+export function phoneToEmail(phone: unknown): string {
+  return `${normalizePhone(phone)}@grandauto.dz`;
+}
+
+function resolveAuthIdentifier(identifier: string): string {
+  const trimmed = identifier.trim();
+  if (trimmed.includes("@")) return trimmed.toLowerCase();
+  const normalized = normalizePhone(trimmed);
+  if (!/^0\d{8,9}$/.test(normalized)) {
+    throw new Error("invalid-identifier");
+  }
+  return `${normalized}@grandauto.dz`;
+}
 
 const AuthContext = createContext<AuthState | null>(null);
 
@@ -172,15 +198,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unsubscribeAuth();
     };
   }, []);
-  const signIn = useCallback(async (email: string, password: string) => {
+  const signIn = useCallback(async (identifier: string, password: string) => {
     if (!auth) throw new Error("service-unavailable");
+    const resolvedEmail = resolveAuthIdentifier(identifier);
     const credential = await signInWithEmailAndPassword(
       auth,
-      email.trim(),
+      resolvedEmail,
       password,
     );
     const token = await credential.user.getIdTokenResult();
     let isAdmin = token.claims.admin === true;
+    if (!isAdmin && credential.user.emailVerified && credential.user.email) {
+      try {
+        const idToken = await credential.user.getIdToken(true);
+        const claim = await claimAdminByEmail({ data: { idToken } });
+        if (claim.ok) {
+          const refreshedToken = await credential.user.getIdTokenResult(true);
+          isAdmin = refreshedToken.claims.admin === true;
+        }
+      } catch {
+        /* Server-side admin provisioning may not be configured yet. */
+      }
+    }
     if (isAdmin && realtimeDb) {
       try {
         const snapshot = await get(
@@ -226,9 +265,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         phone.length > 30
       )
         throw new Error("invalid-profile");
+      const normalizedPhone = normalizePhone(phone);
+      const resolvedEmail = email.trim()
+        ? resolveAuthIdentifier(email)
+        : /^0\d{8,9}$/.test(normalizedPhone)
+          ? `${normalizedPhone}@grandauto.dz`
+          : "";
+      if (!resolvedEmail) throw new Error("invalid-profile");
       const credential = await createUserWithEmailAndPassword(
         auth,
-        email.trim(),
+        resolvedEmail,
         password,
       );
       const userRef = ref(realtimeDb, `users/${credential.user.uid}`);

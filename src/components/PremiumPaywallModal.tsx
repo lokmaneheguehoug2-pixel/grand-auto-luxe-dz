@@ -23,9 +23,7 @@ const CCP_DETAILS = {
 const PLAN_IDS = Object.keys(SUBSCRIPTION_PLANS) as SubscriptionPlan[];
 const PLAN_FEATURES: Record<SubscriptionPlan, string[]> = {
   "individual-monthly": ["حتى 30 صورة لكل إعلان", "تفعيل بعد مراجعة الدفع"],
-  "individual-yearly": ["حتى 30 صورة لكل إعلان", "تفعيل بعد مراجعة الدفع"],
   "showroom-monthly": ["ملف معرض وإدارة المخزون", "التوثيق بعد مراجعة الإدارة"],
-  "showroom-yearly": ["ملف معرض وإدارة المخزون", "التوثيق بعد مراجعة الإدارة"],
 };
 
 function normalizePlanId(value?: string | null): SubscriptionPlan {
@@ -116,7 +114,7 @@ export function PremiumPaywallModal({ open, onOpenChange, reason, selectedPlan: 
 
             {/* CCP Payment info */}
             <div className="mt-5 rounded-xl border border-gold/30 bg-black/50 p-4 space-y-2">
-              <div className="text-[10px] uppercase tracking-widest text-gold/80 mb-2">معاومات الدفع CCP</div>
+              <div className="text-[10px] uppercase tracking-widest text-gold/80 mb-2">معلومات الدفع CCP</div>
 
               <button
                 onClick={() => copy(CCP_DETAILS.beneficiary, "beneficiary")}

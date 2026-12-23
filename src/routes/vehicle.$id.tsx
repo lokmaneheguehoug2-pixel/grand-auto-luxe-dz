@@ -9,12 +9,12 @@ import { Flag, Calendar, Gauge, Fuel, Cog, Gavel, Phone, MessageCircle, Lock, Pe
 import { Textarea } from "@/components/ui/textarea";
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from "@/components/ui/carousel";
 import { ChatDialog } from "@/components/ChatDialog";
 import { AppointmentBooking } from "@/components/AppointmentBooking";
 import { PremiumPaywallModal } from "@/components/PremiumPaywallModal";
 import { ref, get, onValue, off, push, set, remove } from "firebase/database";
-import { auth as firebaseAuth, getFirebaseActorId, realtimeDb } from "@/lib/firebase";
+import { auth as firebaseAuth, FIREBASE_DATABASE_URL, getFirebaseActorId, realtimeDb } from "@/lib/firebase";
 import { getFirebaseStore, normalizeVehicleImages } from "@/lib/firebase-data";
 import { addVehicleComment, readVehicleFavoriteState, readVehicleLikeState, recordVehicleViewOnce, subscribeVehicleComments, type VehicleComment } from "@/lib/vehicle-engagement";
 import { isVerifiedShowroom } from "@/lib/listing-interactions";
@@ -86,6 +86,9 @@ function VehicleDetail() {
   const access = auth?.access ?? "locked";
   const [v, setV] = useState<Vehicle | null>(null);
   const [vehicleLoadError, setVehicleLoadError] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
+  const [carouselApi, setCarouselApi] = useState<CarouselApi>();
+  const [activeSlide, setActiveSlide] = useState(0);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
   const [reportReason, setReportReason] = useState("");
@@ -103,8 +106,25 @@ function VehicleDetail() {
   const [comments, setComments] = useState<VehicleComment[]>([]);
 
   useEffect(() => {
+    setActiveSlide(0);
+    carouselApi?.scrollTo(0, true);
+  }, [id, carouselApi]);
+
+  useEffect(() => {
+    if (!carouselApi) return;
+    const syncSlide = () => setActiveSlide(carouselApi.selectedScrollSnap());
+    syncSlide();
+    carouselApi.on("select", syncSlide);
+    carouselApi.on("reInit", syncSlide);
+    return () => {
+      carouselApi.off("select", syncSlide);
+      carouselApi.off("reInit", syncSlide);
+    };
+  }, [carouselApi]);
+
+  useEffect(() => {
     const database = realtimeDb;
-    if (!id || !database) {
+    if (!id || !database || !firebaseAuth?.currentUser || firebaseAuth.currentUser.isAnonymous) {
       setViewCount(null);
       return;
     }
@@ -112,7 +132,7 @@ function VehicleDetail() {
     let unsubscribe: (() => void) | undefined;
     void getFirebaseActorId().then(async (actorId) => {
       if (cancelled) return;
-      if (!actorId || firebaseAuth?.currentUser?.uid !== actorId) throw new Error("Firebase authentication is not ready");
+      if (!actorId || firebaseAuth?.currentUser?.uid !== actorId) return;
       const viewsRef = ref(database, "vehicle_views");
       const handleViews = (snapshot: { val: () => unknown }) => {
         const raw = snapshot.val();
@@ -130,15 +150,18 @@ function VehicleDetail() {
       cancelled = true;
       unsubscribe?.();
     };
-  }, [id]);
+  }, [id, user?.uid]);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || !realtimeDb || !firebaseAuth?.currentUser || firebaseAuth.currentUser.isAnonymous) {
+      setComments([]);
+      return;
+    }
     let cancelled = false;
     let unsubscribe: (() => void) | undefined;
     void getFirebaseActorId().then((actorId) => {
       if (cancelled) return;
-      if (!actorId || firebaseAuth?.currentUser?.uid !== actorId) throw new Error("Firebase authentication is not ready");
+      if (!actorId || firebaseAuth?.currentUser?.uid !== actorId) return;
       unsubscribe = subscribeVehicleComments(id, setComments, (error) => {
         console.error("[v0] Vehicle comments read failed", error);
         toast.error("تعذر تحميل التعليقات من قاعدة البيانات.");
@@ -151,14 +174,14 @@ function VehicleDetail() {
       cancelled = true;
       unsubscribe?.();
     };
-  }, [id]);
+  }, [id, user?.uid]);
 
   const submitComment = useCallback(async () => {
     const text = commentText.trim();
     const actorId = firebaseAuth?.currentUser?.uid;
     if (!id || !text || commentSubmitting) return;
     if (!actorId || !realtimeDb) {
-      toast.error("جارٍ الاتصال بحساب Firebase. أعد المحاولة بعد لحظة.");
+      toast.error("يرجى تسجيل الدخول للمتابعة.");
       return;
     }
 
@@ -185,13 +208,16 @@ function VehicleDetail() {
     }).catch(() => { /* non-blocking */ });
 
     const database = realtimeDb;
-    if (!database) return;
+    if (!database || !firebaseAuth?.currentUser || firebaseAuth.currentUser.isAnonymous) {
+      setIsFavorited(false);
+      return;
+    }
     let unsubscribe: (() => void) | undefined;
     let cancelled = false;
     void getFirebaseActorId().then((authenticatedUid) => {
       if (cancelled) return;
       const uid = firebaseAuth?.currentUser?.uid;
-      if (!uid || uid !== authenticatedUid) throw new Error("Firebase authentication is not ready");
+      if (!uid || uid !== authenticatedUid) return;
       const favoriteRef = ref(database, `vehicleFavorites/${id}/${uid}`);
       const listener = (snapshot: { exists: () => boolean }) => setIsFavorited(snapshot.exists());
       onValue(favoriteRef, listener, (error) => {
@@ -201,7 +227,7 @@ function VehicleDetail() {
       unsubscribe = () => off(favoriteRef, "value", listener);
     }).catch((error) => console.error("[v0] Firebase sign-in failed", error));
     return () => { cancelled = true; unsubscribe?.(); };
-  }, [id]);
+  }, [id, user?.uid]);
 
   const recordInquiry = useCallback((type: "call" | "whatsapp" | "viber" | "chat") => {
     if (!id) return;
@@ -215,7 +241,10 @@ function VehicleDetail() {
 
   const toggleFavorite = useCallback(async () => {
     const database = realtimeDb;
-    if (!id || !database) return;
+    if (!id || !database || !firebaseAuth?.currentUser || firebaseAuth.currentUser.isAnonymous) {
+      toast.error("يرجى تسجيل الدخول للمتابعة.");
+      return;
+    }
     const next = !isFavorited;
     let uid: string | null = null;
     setIsFavorited(next);
@@ -239,35 +268,43 @@ function VehicleDetail() {
     }
   }, [isFavorited, id]);
 
-  // Load like count and liked status from Firebase Realtime Database.
+  // Load like count (public read) and liked status from Firebase Realtime Database.
   useEffect(() => {
     const database = realtimeDb;
-    if (!id || !database) return;
-    let unsubscribe: (() => void) | undefined;
-    let cancelled = false;
-    void getFirebaseActorId().then((authenticatedUid) => {
-      if (cancelled) return;
-      const uid = firebaseAuth?.currentUser?.uid;
-      if (!uid || uid !== authenticatedUid) throw new Error("Firebase authentication is not ready");
-      const likesRef = ref(database, `vehicleLikes/${id}`);
-      const handleLikes = (snapshot: { val: () => unknown }) => {
-        const raw = snapshot.val();
-        const users = raw && typeof raw === "object" ? Object.keys(raw as Record<string, unknown>) : [];
-        setLikeCount(users.length);
-        setHasLiked(users.includes(uid));
-      };
-      onValue(likesRef, handleLikes, (error) => {
-        console.error("[v0] Likes read failed", error);
-        toast.error("تعذر قراءة الإعجابات. تحقق من صلاحيات قاعدة البيانات.");
-      });
-      unsubscribe = () => off(likesRef, "value", handleLikes);
-    }).catch((error) => console.error("[v0] Firebase sign-in failed", error));
-    return () => { cancelled = true; unsubscribe?.(); };
-  }, [id]);
+    if (!id) return;
+    if (!database) {
+      let cancelled = false;
+      fetch(`${FIREBASE_DATABASE_URL}/vehicleLikes/${encodeURIComponent(id)}.json`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((raw: unknown) => {
+          if (cancelled) return;
+          const users = raw && typeof raw === "object" && !Array.isArray(raw) ? Object.keys(raw as Record<string, unknown>) : [];
+          setLikeCount(users.length);
+          setHasLiked(false);
+        })
+        .catch(() => { /* non-blocking */ });
+      return () => { cancelled = true; };
+    }
+    const uid = firebaseAuth?.currentUser && !firebaseAuth.currentUser.isAnonymous ? firebaseAuth.currentUser.uid : null;
+    const likesRef = ref(database, `vehicleLikes/${id}`);
+    const handleLikes = (snapshot: { val: () => unknown }) => {
+      const raw = snapshot.val();
+      const users = raw && typeof raw === "object" ? Object.keys(raw as Record<string, unknown>) : [];
+      setLikeCount(users.length);
+      setHasLiked(uid ? users.includes(uid) : false);
+    };
+    onValue(likesRef, handleLikes, (error) => {
+      console.error("[v0] Likes read failed", error);
+    });
+    return () => off(likesRef, "value", handleLikes);
+  }, [id, user?.uid]);
 
   const toggleLike = useCallback(async () => {
     const database = realtimeDb;
-    if (!id || !database) return;
+    if (!id || !database || !firebaseAuth?.currentUser || firebaseAuth.currentUser.isAnonymous) {
+      toast.error("يرجى تسجيل الدخول للمتابعة.");
+      return;
+    }
     const wasLiked = hasLiked;
     const previousCount = likeCount;
     const next = !wasLiked;
@@ -296,8 +333,24 @@ function VehicleDetail() {
 
   useEffect(() => {
     if (!realtimeDb) {
-      setAllVehicles([]);
-      return;
+      let cancelled = false;
+      fetch(`${FIREBASE_DATABASE_URL}/vehicles.json`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: unknown) => {
+          if (cancelled) return;
+          if (!data || typeof data !== "object" || Array.isArray(data)) {
+            setAllVehicles([]);
+            return;
+          }
+          const list = Object.entries(data as Record<string, unknown>)
+            .filter(([, value]) => value && typeof value === "object")
+            .map(([vid, value]) => ({ id: vid, ...(value as Record<string, unknown>) }));
+          setAllVehicles(list);
+        })
+        .catch(() => {
+          if (!cancelled) setAllVehicles([]);
+        });
+      return () => { cancelled = true; };
     }
     const allRef = ref(realtimeDb, "vehicles");
     const handleAll = (snap: { exists?: () => boolean; val: () => unknown }) => {
@@ -327,7 +380,7 @@ function VehicleDetail() {
       setAllVehicles([]);
     }
     return () => {
-      try { off(allRef); } catch (error) { console.error("[v0] Failed to clean up related vehicles", error); }
+      try { off(allRef, "value", handleAll); } catch (error) { console.error("[v0] Failed to clean up related vehicles", error); }
     };
   }, []);
 
@@ -337,29 +390,56 @@ function VehicleDetail() {
       return;
     }
 
+    setVehicleLoadError(false);
+
     if (!realtimeDb) {
       let cancelled = false;
-      const loadFromFirebase = async () => {
-        const client = getFirebaseStore();
-        if (!client) { if (!cancelled) setVehicleLoadError(true); return; }
-        const { data, error } = await client.from("vehicles").select("*").eq("id", id).maybeSingle();
-        if (cancelled) return;
-        if (error || !data) { setVehicleLoadError(true); setV(null); return; }
-        setVehicleLoadError(false);
-        const row = data as Record<string, any>;
-        setV({
-          ...row, id,
-          brand: row.brand || "Unknown", model: row.model || "", year: row.year || 0,
-          mileage: row.mileage ?? 0, fuel_type: row.fuel_type || "N/A", transmission: row.transmission || "N/A",
-          wilaya: row.wilaya || "N/A", phone: row.phone || "", sellerPhone: row.seller_phone || row.sellerPhone || "",
-          sellerId: row.seller_id || row.sellerId || "", images: normalizeVehicleImages(row),
-          video_url: row.video_url || null, fixed_price: row.fixed_price ?? null, starting_price: row.starting_price ?? null,
-          current_highest_bid: row.current_highest_bid ?? null, current_highest_bidder: row.current_highest_bidder ?? null,
-          auction_ends_at: row.auction_ends_at ?? null, status: row.status || "active",
-          price_type: row.price_type === "auction" ? "auction" : "fixed",
-        } as Vehicle);
+      const loadFromRest = async () => {
+        try {
+          const response = await fetch(`${FIREBASE_DATABASE_URL}/vehicles/${encodeURIComponent(id)}.json`);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          if (cancelled) return;
+          if (!data || typeof data !== "object" || Array.isArray(data)) {
+            setVehicleLoadError(true);
+            setV(null);
+            return;
+          }
+          const row = data as Record<string, any>;
+          setVehicleLoadError(false);
+          setInquiryCount(Number(row.inquiry_count ?? row.inquiries ?? 0));
+          setV({
+            ...row,
+            id,
+            brand: row.brand || "Unknown",
+            model: row.model || "",
+            year: row.year || 0,
+            mileage: row.mileage ?? 0,
+            fuel_type: row.fuel_type || "N/A",
+            transmission: row.transmission || "N/A",
+            wilaya: row.wilaya || "N/A",
+            phone: row.phone || "",
+            sellerPhone: row.seller_phone || row.sellerPhone || "",
+            sellerId: row.seller_id || row.sellerId || "",
+            images: normalizeVehicleImages(row),
+            video_url: row.video_url || null,
+            fixed_price: row.fixed_price ?? null,
+            starting_price: row.starting_price ?? null,
+            current_highest_bid: row.current_highest_bid ?? null,
+            current_highest_bidder: row.current_highest_bidder ?? null,
+            auction_ends_at: row.auction_ends_at ?? null,
+            status: row.status || "active",
+            price_type: row.price_type === "auction" ? "auction" : "fixed",
+          } as Vehicle);
+        } catch (error) {
+          console.error("[v0] Failed to fetch vehicle via REST", error);
+          if (!cancelled) {
+            setVehicleLoadError(true);
+            setV(null);
+          }
+        }
       };
-      void loadFromFirebase();
+      void loadFromRest();
       return () => { cancelled = true; };
     }
 
@@ -430,34 +510,47 @@ function VehicleDetail() {
     }
     return () => {
       window.clearTimeout(timeout);
-      try { if (vehicleRef) off(vehicleRef); } catch (error) { console.error("[v0] Failed to clean up vehicle detail", error); }
+      try { if (vehicleRef) off(vehicleRef, "value", handleSnapshot); } catch (error) { console.error("[v0] Failed to clean up vehicle detail", error); }
     };
-  }, [id]);
+  }, [id, retryKey]);
 
   useEffect(() => {
+    if (!v?.sellerPhone && !v?.sellerId) return;
+    let cancelled = false;
     async function loadOwner() {
-      if (!realtimeDb || !v?.sellerPhone && !v?.sellerId) return;
-      let phoneKey = v.sellerPhone || v.sellerId;
-      if (phoneKey.startsWith("admin-")) {
-        phoneKey = phoneKey.replace("admin-", "");
-      }
+      const sellerId = v?.sellerId || "";
+      const sellerPhone = (v?.sellerPhone || "").replace(/^admin-/, "");
+      const phoneKey = sellerPhone || sellerId.replace(/^admin-/, "");
+      const normalizeDigits = (val: string) => val.replace(/\D/g, "").replace(/^213/, "0");
       try {
-        let snap = await get(ref(realtimeDb, `users/${phoneKey}`));
-        if (!snap.exists() && v.sellerId) {
-          const vehiclesSnap = await get(ref(realtimeDb, "vehicles"));
-          if (vehiclesSnap.exists()) {
-            const allV = vehiclesSnap.val() as Record<string, any>;
-            const match = Object.values(allV).find(
-              (veh): veh is Record<string, any> => Boolean(veh && typeof veh === "object" && veh.sellerId === v.sellerId),
-            );
-            if (match?.sellerPhone) {
-              phoneKey = match.sellerPhone;
-              snap = await get(ref(realtimeDb, `users/${phoneKey}`));
-            }
+        let profilesObj: Record<string, any> | null = null;
+        if (realtimeDb) {
+          const snap = await get(ref(realtimeDb, "publicProfiles"));
+          if (snap.exists()) profilesObj = snap.val() as Record<string, any>;
+        } else {
+          const res = await fetch(`${FIREBASE_DATABASE_URL}/publicProfiles.json`);
+          if (res.ok) {
+            const json = await res.json();
+            if (json && typeof json === "object" && !Array.isArray(json)) profilesObj = json as Record<string, any>;
           }
         }
-        if (snap.exists()) {
-          const data = snap.val();
+        let data: Record<string, any> | null = null;
+        if (profilesObj) {
+          if (sellerId && profilesObj[sellerId]) {
+            data = profilesObj[sellerId];
+          } else if (phoneKey && profilesObj[phoneKey]) {
+            data = profilesObj[phoneKey];
+          } else if (phoneKey) {
+            const targetDigits = normalizeDigits(phoneKey);
+            const match = Object.values(profilesObj).find(
+              (entry): entry is Record<string, any> =>
+                Boolean(entry && typeof entry === "object" && typeof entry.phone === "string" && targetDigits && normalizeDigits(entry.phone) === targetDigits),
+            );
+            if (match) data = match;
+          }
+        }
+        if (cancelled) return;
+        if (data) {
           setOwner({
             phone: data.phone || phoneKey,
             first_name: data.first_name || "",
@@ -473,19 +566,31 @@ function VehicleDetail() {
             verification_status: typeof data.verification_status === "string" ? data.verification_status : undefined,
             instagram: data.instagram,
           });
+        } else if (phoneKey) {
+          setOwner({
+            phone: phoneKey,
+            first_name: "",
+            last_name: "",
+            subscription_status: "trial",
+          });
         }
       } catch (err) {
         console.error("Error loading owner profile:", err);
       }
     }
-    loadOwner();
+    void loadOwner();
+    return () => { cancelled = true; };
   }, [v?.sellerPhone, v?.sellerId]);
 
   if (!v) {
     return (
       <div className="py-24 text-center space-y-4">
         <p className="text-muted-foreground">{vehicleLoadError ? "This listing is unavailable or could not be loaded." : "Loading vehicle..."}</p>
-        {vehicleLoadError && <Button variant="gold" onClick={() => window.location.reload()}>Retry</Button>}
+        {vehicleLoadError && (
+          <Button variant="gold" onClick={() => { setVehicleLoadError(false); setRetryKey((k) => k + 1); }}>
+            Retry
+          </Button>
+        )}
       </div>
     );
   }
@@ -499,6 +604,7 @@ function VehicleDetail() {
 
   const handleReport = async () => {
     if (!reportReason.trim()) { toast.error("Please describe the issue"); return; }
+    if (!realtimeDb) { toast.error("يرجى تسجيل الدخول للمتابعة."); return; }
     setReporting(true);
     try {
       const reportRef = push(ref(realtimeDb, "reports"));
@@ -524,6 +630,7 @@ function VehicleDetail() {
   };
 
   const handleDelete = async () => {
+    if (!realtimeDb) { toast.error("يرجى تسجيل الدخول للمتابعة."); return; }
     if (!confirm("Delete this listing permanently?")) return;
     try {
       await remove(ref(realtimeDb, `vehicles/${v.id}`));
@@ -535,6 +642,7 @@ function VehicleDetail() {
   };
 
   const handleMarkSold = async () => {
+    if (!realtimeDb) { toast.error("يرجى تسجيل الدخول للمتابعة."); return; }
     try {
       await set(ref(realtimeDb, `vehicles/${v.id}/status`), "sold");
       toast.success("Vehicle marked as sold");
@@ -545,6 +653,7 @@ function VehicleDetail() {
   };
 
   const handleRelist = async () => {
+    if (!realtimeDb) { toast.error("يرجى تسجيل الدخول للمتابعة."); return; }
     try {
       await set(ref(realtimeDb, `vehicles/${v.id}/status`), "pending");
       toast.success("Listing submitted for review");
@@ -563,7 +672,7 @@ function VehicleDetail() {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6">
         {gallery.length > 0 ? (
           <>
-          <Carousel className="w-full" opts={{ loop: gallery.length > 1 }}>
+          <Carousel key={`${id}-${gallery.length}`} className="w-full" opts={{ loop: gallery.length > 1 }} setApi={setCarouselApi}>
             <CarouselContent>
               {gallery.map((url, i) => (
                 <CarouselItem key={`${url}-${i}`}>
@@ -579,8 +688,8 @@ function VehicleDetail() {
                         image.src = fallbackImage;
                       }}
                     />
-                    <div className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] text-white">
-                      {i + 1} / {gallery.length}
+                    <div className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-2.5 py-0.5 text-[11px] text-white">
+                      {activeSlide + 1} / {gallery.length}
                     </div>
                   </div>
                 </CarouselItem>
@@ -594,19 +703,22 @@ function VehicleDetail() {
             )}
           </Carousel>
           {gallery.length > 1 && (
-            <div className="mt-2 grid grid-cols-5 gap-1.5 sm:gap-2">
+            <div className="mt-2 grid grid-cols-5 gap-1.5 sm:gap-2" dir="ltr">
               {gallery.map((url, i) => (
                 <button
                   key={`thumb-${url}-${i}`}
                   type="button"
-                  onClick={(event) => {
-                    const carousel = (event.currentTarget as HTMLElement).closest("[data-carousel-root]") as HTMLElement | null;
-                    if (carousel) {
-                      carousel.querySelectorAll<HTMLElement>("[data-carousel-item]")[i]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
-                    }
+                  onClick={() => {
+                    setActiveSlide(i);
+                    carouselApi?.scrollTo(i);
                   }}
-                  className="overflow-hidden rounded-md border border-transparent hover:border-gold/60 focus:border-gold transition"
+                  className={`overflow-hidden rounded-md border-2 transition ${
+                    activeSlide === i
+                      ? "border-gold ring-2 ring-gold/40"
+                      : "border-transparent opacity-75 hover:opacity-100 hover:border-gold/60"
+                  }`}
                   aria-label={`صورة ${i + 1}`}
+                  aria-pressed={activeSlide === i}
                 >
                   <img
                     src={url}
@@ -862,7 +974,7 @@ function VehicleDetail() {
         {owner && (
           <div className="mt-8 premium-card rounded-xl p-5 border border-gold/20">
             <h3 className="text-xs uppercase tracking-widest text-gold mb-4">Listing Owner</h3>
-            <Link to="/seller/$id" params={{ id: owner.phone }} className="flex items-center gap-4 group">
+            <Link to="/seller/$id" params={{ id: v.sellerId || owner.phone }} className="flex items-center gap-4 group">
               <div className="h-14 w-14 rounded-xl overflow-hidden gold-border bg-charcoal grid place-items-center shrink-0">
                 {owner.avatar_url ? (
                   <img src={owner.avatar_url} alt={ownerName} className="h-full w-full object-cover" />

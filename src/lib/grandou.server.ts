@@ -19,34 +19,38 @@ export const askGrandou = createServerFn({ method: "POST" })
     const apiKey = typeof process !== "undefined"
       ? process.env.GEMINI_API_KEY
       : undefined;
-    const contents = [
-      ...data.history.map((item) => ({
-        role: item.role === "model" ? "model" : "user",
-        parts: [{ text: item.text }],
-      })),
-      { role: "user", parts: [{ text: data.message }] },
-    ];
+    const input =
+      data.history.length > 0
+        ? [
+            ...data.history.map((item) => ({
+              type: item.role === "model" ? ("model_output" as const) : ("user_input" as const),
+              content: [{ type: "text" as const, text: item.text }],
+            })),
+            { type: "user_input" as const, content: [{ type: "text" as const, text: data.message }] },
+          ]
+        : data.message;
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 25_000);
     try {
       if (!apiKey) {
-        console.error("[v0] Grandou: GEMINI_API_KEY is missing at runtime");
+        console.error("[Grandou] GEMINI_API_KEY is missing at runtime");
         return { ok: false as const, error: "المساعد غير مهيأ حاليًا. يرجى المحاولة لاحقًا." };
       }
 
-      const ai = new GoogleGenAI({ apiKey });
-      let response;
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+      });
+      let interaction;
       for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
-          response = await ai.models.generateContent({
-            model: "gemini-3.5-flash",
-            contents,
-            config: {
-              systemInstruction: SYSTEM_PROMPT,
-              temperature: 0.4,
-              maxOutputTokens: 500,
-            },
+          interaction = await ai.interactions.create({
+            model: "gemini-helium",
+            input,
+            system_instruction: SYSTEM_PROMPT,
+            generation_config: { thinking_level: "low" },
+            store: false,
           });
           break;
         } catch (error) {
@@ -56,8 +60,8 @@ export const askGrandou = createServerFn({ method: "POST" })
           await new Promise((resolve) => setTimeout(resolve, 400 * 2 ** attempt));
         }
       }
-      if (!response) throw new Error("Grandou model unavailable after retries");
-      const text = response.text?.trim();
+      if (!interaction) throw new Error("Grandou model unavailable after retries");
+      const text = interaction.output_text?.trim();
       if (!text) {
         return { ok: false as const, error: "لم تصل إجابة من المساعد. حاول مرة أخرى." };
       }

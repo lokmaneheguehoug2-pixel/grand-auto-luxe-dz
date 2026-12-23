@@ -27,15 +27,21 @@ export const Route = createFileRoute("/api/grandou")({
             return Response.json({ ok: false, error: "المساعد غير متاح حاليًا. تحقق من إعدادات الذكاء الاصطناعي." }, { status: 503 });
           }
 
-          const ai = new GoogleGenAI({ apiKey });
+          const ai = new GoogleGenAI({
+            apiKey,
+            httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+          });
           const history = Array.isArray(body?.history)
             ? body.history
                 .filter((item) => (item?.role === "user" || item?.role === "model") && typeof item.text === "string")
                 .slice(-12)
-                .map((item) => ({ role: item.role as "user" | "model", parts: [{ text: (item.text as string).slice(0, 2000) }] }))
+                .map((item) => ({ role: item.role as "user" | "model", text: (item.text as string).slice(0, 2000) }))
             : [];
-          const parts: Array<Record<string, unknown>> = [];
-          if (message) parts.push({ text: message });
+          const contentBlocks: Array<
+            | { type: "text"; text: string }
+            | { type: "image"; mime_type: string; data: string }
+          > = [];
+          if (message) contentBlocks.push({ type: "text", text: message });
           if (typeof body?.image?.url === "string") {
             let imageUrl: URL;
             try {
@@ -69,7 +75,7 @@ export const Route = createFileRoute("/api/grandou")({
               chunks.push(value);
             }
             const data = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("base64");
-            parts.push({ inlineData: { mimeType, data } });
+            contentBlocks.push({ type: "image", mime_type: mimeType, data });
           } else if (body?.image?.data && typeof body.image.data === "string" && typeof body.image.mimeType === "string") {
             const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"]);
             if (!allowedImageTypes.has(body.image.mimeType.toLowerCase())) {
@@ -82,13 +88,18 @@ export const Route = createFileRoute("/api/grandou")({
             if (!imageBytes.byteLength || imageBytes.byteLength > maxImageBytes) {
               return Response.json({ ok: false, error: "حجم الصورة أكبر من الحد المسموح." }, { status: 413 });
             }
-            parts.push({ inlineData: { mimeType: body.image.mimeType.toLowerCase(), data: imageBytes.toString("base64") } });
+            contentBlocks.push({ type: "image", mime_type: body.image.mimeType.toLowerCase(), data: imageBytes.toString("base64") });
           }
-          const generationRequest = {
-            model: "gemini-3.5-flash",
-            contents: [...history, { role: "user" as const, parts }],
-            config: { systemInstruction: SYSTEM_PROMPT, temperature: 0.4, maxOutputTokens: 700 },
-          };
+          const input =
+            history.length > 0
+              ? [
+                  ...history.map((item) => ({
+                    type: item.role === "model" ? ("model_output" as const) : ("user_input" as const),
+                    content: [{ type: "text" as const, text: item.text }],
+                  })),
+                  { type: "user_input" as const, content: contentBlocks },
+                ]
+              : contentBlocks;
           const retryable = (error: unknown) => {
             const candidate = error as { status?: number; code?: number; cause?: { status?: number } };
             return [408, 429, 500, 502, 503, 504].includes(Number(candidate?.status ?? candidate?.code ?? candidate?.cause?.status));
@@ -99,12 +110,18 @@ export const Route = createFileRoute("/api/grandou")({
               for (let attempt = 0; attempt < 3; attempt += 1) {
                 let sentAnyText = false;
                 try {
-                  const stream = await ai.models.generateContentStream(generationRequest);
-                  for await (const chunk of stream) {
-                    const text = chunk.text ?? "";
-                    if (text) {
+                  const stream = await ai.interactions.create({
+                    model: "gemini-helium",
+                    input,
+                    system_instruction: SYSTEM_PROMPT,
+                    generation_config: { thinking_level: "low" },
+                    stream: true,
+                    store: false,
+                  });
+                  for await (const event of stream) {
+                    if (event.event_type === "step.delta" && event.delta.type === "text" && event.delta.text) {
                       sentAnyText = true;
-                      controller.enqueue(encoder.encode(text));
+                      controller.enqueue(encoder.encode(event.delta.text));
                     }
                   }
                   controller.close();
@@ -114,7 +131,7 @@ export const Route = createFileRoute("/api/grandou")({
                     await new Promise((resolve) => setTimeout(resolve, 400 * 2 ** attempt));
                     continue;
                   }
-                  console.error("[v0] Grandou stream failed", error instanceof Error ? error.message : "unknown error");
+                  console.error("[Grandou] stream failed", error instanceof Error ? error.message : "unknown error");
                   controller.enqueue(encoder.encode("تعذر إكمال الرد. أعد المحاولة بعد لحظات."));
                   controller.close();
                   return;

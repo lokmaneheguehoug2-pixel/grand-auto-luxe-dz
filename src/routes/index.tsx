@@ -372,8 +372,8 @@ function HomeContent() {
         try {
           const response = await fetch(`${FIREBASE_DATABASE_URL}/${path}.json`);
           if (!response.ok) continue;
-            const data = await response.json();
-            if (data && typeof data === "object" && Object.keys(data).length > 0) {
+          const data = await response.json();
+          if (data && typeof data === "object" && Object.keys(data).length > 0) {
             if (!cancelled) handleSnapshot(data);
             return true;
           }
@@ -383,57 +383,31 @@ function HomeContent() {
       }
       return false;
     };
-    void loadRestVehicles();
 
-    if (realtimeDb && !firebaseAuth?.currentUser?.uid) {
-      void getFirebaseActorId()
-        .then((actorId) => {
-          if (!cancelled) setFirebaseActorId(actorId);
-        })
-        .catch((error) => {
-          console.warn("[v0] Firebase sign-in failed", error);
-          if (cancelled) return;
-          void loadRestVehicles().then((loaded) => {
-            if (!loaded && !cancelled) { markFeedSettled(); setVehiclesError(true); setLoading(false); }
-          });
-        });
+    const currentActorId = firebaseAuth?.currentUser?.uid ?? "";
+    if (firebaseActorId !== currentActorId) setFirebaseActorId(currentActorId);
+
+    if (!realtimeDb) {
+      void loadRestVehicles().then((loaded) => {
+        if (!loaded && !cancelled) {
+          markFeedSettled();
+          setVehicles([]);
+          setVehiclesError(true);
+          setLoading(false);
+        }
+      });
       return () => { cancelled = true; window.clearTimeout(feedTimeoutId); };
     }
 
-    const currentActorId = firebaseAuth?.currentUser?.uid;
-    if (currentActorId && firebaseActorId !== currentActorId) setFirebaseActorId(currentActorId);
-
-    if (!realtimeDb) {
-      const loadFromFirebase = async () => {
-        const client = getFirebaseStore();
-        if (!client) {
-          for (const path of ["vehicles", "listings", "advertisements", "cars"]) {
-            try {
-              const response = await fetch(`${FIREBASE_DATABASE_URL}/${path}.json`);
-              if (!response.ok) continue;
-              const data = await response.json();
-              if (data && typeof data === "object" && Object.keys(data).length > 0) {
-                if (!cancelled) handleSnapshot(data);
-                return;
-              }
-            } catch (error) {
-              console.warn("[v0] Firebase REST fallback failed", error);
-            }
-          }
-          if (!cancelled) { markFeedSettled(); setVehicles([]); setVehiclesError(true); setLoading(false); }
-          return;
-        }
-        const { data, error } = await client.from("vehicles").select("*").in("status", ["active", "sold"]).order("created_at", { ascending: false });
-        if (cancelled) return;
-        if (error) {
-          console.warn("[v0] Firebase vehicle feed unavailable", error.message);
+    if (firebaseAuth && !firebaseAuth.currentUser?.uid) {
+      void loadRestVehicles().then((loaded) => {
+        if (!loaded && !cancelled) {
           markFeedSettled();
-          setVehicles([]); setVehiclesError(true); setLoading(false);
-          return;
+          setVehicles([]);
+          setVehiclesError(false);
+          setLoading(false);
         }
-        handleSnapshot(data ?? []);
-      };
-      void loadFromFirebase();
+      });
       return () => { cancelled = true; window.clearTimeout(feedTimeoutId); };
     }
   const database = realtimeDb;
@@ -488,7 +462,7 @@ function HomeContent() {
     return () => off(vehiclesRef, "value", handleValue);
   });
   return () => { cancelled = true; window.clearTimeout(feedTimeoutId); handles.forEach((unsubscribe) => unsubscribe()); };
-  }, [vehiclesRetryKey, firebaseActorId, localPinned]);
+  }, [vehiclesRetryKey, auth?.user?.uid, firebaseActorId, localPinned]);
 
   const loadLikes = useCallback(async () => {
     if (realtimeDb) return;
@@ -675,7 +649,7 @@ function HomeContent() {
     const actorId = firebaseAuth?.currentUser?.uid;
     if (!commentVehicleId || !text || commentSubmitting) return;
     if (!realtimeDb || !actorId || actorId !== firebaseActorId) {
-      toast.error("جارٍ الاتصال بحساب Firebase. أعد المحاولة بعد لحظة.");
+      toast.error("يرجى تسجيل الدخول للمتابعة.");
       return;
     }
 
@@ -692,10 +666,11 @@ function HomeContent() {
   }, [commentSubmitting, commentText, commentVehicleId, firebaseActorId]);
 
   const handleView = useCallback(async (item: Vehicle | null | undefined) => {
-    if (!item?.id) return;
+    if (!item?.id || !firebaseAuth || !realtimeDb) return;
+    if (!firebaseAuth.currentUser || firebaseAuth.currentUser.isAnonymous) return;
     try {
       const actorId = await getFirebaseActorId();
-      if (!actorId || firebaseAuth?.currentUser?.uid !== actorId) throw new Error("Firebase authentication is not ready");
+      if (!actorId || firebaseAuth?.currentUser?.uid !== actorId) return;
       await recordVehicleViewOnce(item.id, actorId);
     } catch (error) {
       console.error("[v0] Failed to record vehicle view", error);
@@ -707,7 +682,7 @@ function HomeContent() {
     const vehicleId = item.id;
     const actorId = firebaseAuth?.currentUser?.uid;
     if (!realtimeDb || !actorId || actorId !== firebaseActorId) {
-      toast.error("جارٍ الاتصال بحساب Firebase. أعد المحاولة بعد لحظة.");
+      toast.error("يرجى تسجيل الدخول للمتابعة.");
       return;
     }
     const current = effectiveLikeData[vehicleId] ?? { count: item.likes ?? 0, liked: false };
@@ -739,7 +714,7 @@ function HomeContent() {
     const vehicleId = item.id;
     const actorId = firebaseAuth?.currentUser?.uid;
     if (!realtimeDb || !actorId || actorId !== firebaseActorId) {
-      toast.error("جارٍ الاتصال بحساب Firebase. أعد المحاولة بعد لحظة.");
+      toast.error("يرجى تسجيل الدخول للمتابعة.");
       return;
     }
     const isFav = effectiveFavorites[vehicleId] ?? false;

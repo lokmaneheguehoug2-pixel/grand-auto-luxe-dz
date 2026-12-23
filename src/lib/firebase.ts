@@ -10,13 +10,16 @@ const isBrowser =
 export const FIREBASE_DATABASE_URL = "https://grand-auto-luxe-default-rtdb.firebaseio.com";
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  apiKey:
+    import.meta.env.VITE_FIREBASE_API_KEY ||
+    "AIzaSyCtJXG-YQMcaepXIxjRkuIwJKPxYQfUVl4",
   authDomain: "grand-auto-luxe.firebaseapp.com",
   databaseURL: "https://grand-auto-luxe-default-rtdb.firebaseio.com",
   projectId: "grand-auto-luxe",
   storageBucket: "grand-auto-luxe.firebasestorage.app",
   messagingSenderId: "813559742956",
   appId: "1:813559742956:web:28eb6494110409491200c9",
+  measurementId: "G-3WW2H3FTP7",
 };
 
 const requiredFirebaseKeys = ["apiKey", "projectId", "appId", "databaseURL"] as const;

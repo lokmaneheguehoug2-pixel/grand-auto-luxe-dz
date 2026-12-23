@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChevronLeft, MapPin, Sparkles, Star, Search, Store, Car, TrendingDown, Heart, Eye, Play } from "lucide-react";
 import { ref, onValue, off } from "firebase/database";
-import { realtimeDb } from "@/lib/firebase";
+import { FIREBASE_DATABASE_URL, realtimeDb } from "@/lib/firebase";
 import { formatDZD, formatDZDArabic, dzdToMillionCentimes, millionCentimesToDZD } from "@/lib/format";
 import { calculateDeal, type DealInfo } from "@/lib/pricing";
 import { useAuth } from "@/hooks/use-auth";
@@ -111,10 +111,58 @@ function DiscoveryHub() {
 
   useEffect(() => {
     if (!realtimeDb) {
-      setVehicles([]);
-      setVehiclesError(true);
-      setLoading(false);
-      return;
+      let cancelled = false;
+      setLoading(true);
+      setVehiclesError(false);
+      fetch(`${FIREBASE_DATABASE_URL}/vehicles.json`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((raw) => {
+          if (cancelled) return;
+          if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+            setVehicles([]);
+            setVehiclesError(false);
+            setLoading(false);
+            return;
+          }
+          const data = raw as Record<string, unknown>;
+          const list: Vehicle[] = Object.entries(data).flatMap(([id, value]) => {
+            if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+            const vehicle = value as Record<string, unknown>;
+            return [{
+              id,
+              brand: typeof vehicle.brand === "string" ? vehicle.brand : "",
+              model: typeof vehicle.model === "string" ? vehicle.model : "",
+              year: typeof vehicle.year === "number" ? vehicle.year : 0,
+              mileage: typeof vehicle.mileage === "number" ? vehicle.mileage : 0,
+              fuel_type: typeof vehicle.fuel_type === "string" ? vehicle.fuel_type : "",
+              transmission: typeof vehicle.transmission === "string" ? vehicle.transmission : "",
+              wilaya: typeof vehicle.wilaya === "string" ? vehicle.wilaya : "",
+              phone: typeof vehicle.phone === "string" ? vehicle.phone : "",
+              sellerPhone: typeof vehicle.sellerPhone === "string" ? vehicle.sellerPhone : "",
+              sellerId: typeof vehicle.sellerId === "string" ? vehicle.sellerId : "",
+              images: Array.isArray(vehicle.images) ? vehicle.images.filter((image): image is string => typeof image === "string") : [],
+              video_url: typeof vehicle.video_url === "string" ? vehicle.video_url : null,
+              price_type: vehicle.price_type === "auction" ? "auction" as const : "fixed" as const,
+              fixed_price: typeof vehicle.fixed_price === "number" ? vehicle.fixed_price : null,
+              starting_price: typeof vehicle.starting_price === "number" ? vehicle.starting_price : null,
+              current_highest_bid: typeof vehicle.current_highest_bid === "number" ? vehicle.current_highest_bid : null,
+              auction_ends_at: typeof vehicle.auction_ends_at === "string" ? vehicle.auction_ends_at : null,
+              status: typeof vehicle.status === "string" ? vehicle.status : "active",
+              created_at: typeof vehicle.created_at === "string" ? vehicle.created_at : "",
+              previous_price: typeof vehicle.previous_price === "number" ? vehicle.previous_price : null,
+            }];
+          }).filter((vehicle) => vehicle.status === "active" || vehicle.status === "sold");
+          setVehicles(list);
+          setVehiclesError(false);
+          setLoading(false);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setVehicles([]);
+          setVehiclesError(true);
+          setLoading(false);
+        });
+      return () => { cancelled = true; };
     }
 
     let cancelled = false;
@@ -190,7 +238,7 @@ function DiscoveryHub() {
       setShowrooms([]);
       return;
     }
-    const usersRef = ref(realtimeDb, "users");
+    const profilesRef = ref(realtimeDb, "publicProfiles");
     const handleSnapshot = (snapshot: { val: () => unknown }) => {
       const raw = snapshot.val();
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -198,26 +246,27 @@ function DiscoveryHub() {
         return;
       }
       const data = raw as Record<string, unknown>;
-      const list: Showroom[] = Object.entries(data).flatMap(([phone, value]) => {
+      const list: Showroom[] = Object.entries(data).flatMap(([id, value]) => {
         if (!value || typeof value !== "object" || Array.isArray(value)) return [];
-        const user = value as Record<string, unknown>;
-        const showroomName = typeof user.showroom_name === "string" ? user.showroom_name : "";
+        const profile = value as Record<string, unknown>;
+        const showroomName = typeof profile.showroom_name === "string" ? profile.showroom_name : "";
         if (!showroomName) return [];
         return [{
-          phone,
-          first_name: typeof user.first_name === "string" ? user.first_name : "",
-          last_name: typeof user.last_name === "string" ? user.last_name : "",
+          phone: typeof profile.phone === "string" ? profile.phone : id,
+          first_name: typeof profile.first_name === "string" ? profile.first_name : "",
+          last_name: typeof profile.last_name === "string" ? profile.last_name : "",
           showroom_name: showroomName,
-          wilaya: typeof user.wilaya === "string" ? user.wilaya : "",
-          bio: typeof user.bio === "string" ? user.bio : undefined,
-          showroom_logo: typeof user.showroom_logo === "string" ? user.showroom_logo : undefined,
-          subscription_status: typeof user.subscription_status === "string" ? user.subscription_status : "trial",
+          wilaya: typeof profile.wilaya === "string" ? profile.wilaya : "",
+          bio: typeof profile.bio === "string" ? profile.bio : undefined,
+          showroom_logo: typeof profile.avatar_url === "string" ? profile.avatar_url : undefined,
+          subscription_status: "active",
         }];
       });
       setShowrooms(list);
     };
-    onValue(usersRef, handleSnapshot);
-    return () => off(usersRef);
+    const handleError = () => setShowrooms([]);
+    onValue(profilesRef, handleSnapshot, handleError);
+    return () => off(profilesRef, "value", handleSnapshot);
   }, []);
 
   const loadFavorites = useCallback(async () => {

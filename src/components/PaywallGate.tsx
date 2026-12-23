@@ -8,9 +8,7 @@ import { SUBSCRIPTION_PLANS, type SubscriptionPlan } from "@/lib/pricing";
 const PLAN_IDS = Object.keys(SUBSCRIPTION_PLANS) as SubscriptionPlan[];
 const PLAN_FEATURES: Record<SubscriptionPlan, string[]> = {
   "individual-monthly": ["حتى 30 صورة لكل إعلان", "تفعيل بعد مراجعة الدفع"],
-  "individual-yearly": ["حتى 30 صورة لكل إعلان", "تفعيل بعد مراجعة الدفع"],
   "showroom-monthly": ["ملف معرض وإدارة المخزون", "التوثيق بعد مراجعة الإدارة"],
-  "showroom-yearly": ["ملف معرض وإدارة المخزون", "التوثيق بعد مراجعة الإدارة"],
 };
 
 const CCP_DETAILS = {

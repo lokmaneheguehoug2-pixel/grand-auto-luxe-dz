@@ -1,13 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { auth as firebaseAuth } from "@/lib/firebase";
-import { claimLegacyAdmin } from "@/lib/api/admin.functions";
-import {
-  linkWithPhoneNumber,
-  RecaptchaVerifier,
-  type ConfirmationResult,
-} from "firebase/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,22 +26,6 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     phone: "رقم الهاتف",
     email: "البريد الإلكتروني",
     loginIdentifier: "رقم الهاتف أو البريد الإلكتروني",
-    phoneAdminSignin: "تحقق من رقم الأدمن عبر SMS",
-    phoneAdminDescription:
-      "سجّل الدخول بالحساب الحالي أولاً، ثم أثبت ملكية رقم الأدمن عبر SMS. لا تُستخدم كلمة مرور مشتقة من الرقم.",
-    adminLoginRequired: "سجّل الدخول بالحساب الحالي أولاً ثم أعد المحاولة.",
-    adminProfilePhoneMismatch:
-      "رقم الهاتف في الملف التعريفي لا يطابق رقم الأدمن المسجل.",
-    sendCode: "إرسال رمز التحقق",
-    smsCode: "رمز SMS",
-    verifyCode: "تحقق وتابع",
-    useEmail: "استخدم البريد الإلكتروني",
-    adminPhoneMismatch: "يجب استخدام رقم الهاتف المسجل للأدمن.",
-    phoneConfigError:
-      "تعذر بدء التحقق. تأكد من نطاق الموقع وإعدادات SMS في Firebase.",
-    adminClaimError:
-      "تعذر اعتماد صلاحية الأدمن. تحقق من الرقم ورمز SMS ثم حاول مجددًا.",
-    smsSent: "أُرسل رمز التحقق إلى هاتف الأدمن.",
     password: "كلمة السر",
     forgotPassword: "نسيت كلمة السر؟",
     resetTitle: "استعادة كلمة السر",
@@ -61,9 +38,14 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     backToSignIn: "العودة إلى تسجيل الدخول",
     firstName: "الاسم",
     lastName: "اللقب",
-    invalid: "البريد الإلكتروني أو كلمة السر غير صحيحة.",
+    emailOptional: "البريد الإلكتروني (اختياري لاستعادة كلمة السر)",
+    serviceUnavailable:
+      "خدمة تسجيل الدخول غير متصلة حالياً. يرجى إضافة VITE_FIREBASE_API_KEY في Settings > Secrets.",
+    invalid: "رقم الهاتف/البريد الإلكتروني أو كلمة السر غير صحيحة.",
+    resetPhoneHint:
+      "استعادة كلمة السر عبر الرابط متاحة للحسابات المسجلة ببريد إلكتروني.",
     alreadyRegistered:
-      "تعذر إنشاء الحساب. تحقق من البيانات أو جرّب تسجيل الدخول.",
+      "هذا الرقم أو البريد الإلكتروني مسجل بحساب آخر. جرّب تسجيل الدخول.",
     profileFailed:
       "تم إنشاء حساب الدخول، لكن تعذر إعداد الملف. تواصل مع الإدارة قبل المتابعة.",
     startTrial: "ابدأ تجربة مجانية 3 أيام",
@@ -72,7 +54,7 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     welcomeNew: "مرحباً بك في GRAND Auto Luxe. بدأت تجربتك المجانية.",
     adminAccess: "تم منح صلاحيات المدير.",
     legacyNotice:
-      "تُمنح صلاحية الأدمن للحساب الحالي فقط بعد إثبات ملكية الرقم نفسه عبر SMS.",
+      "يمكنك تسجيل الدخول برقم الهاتف مع كلمة السر، أو بالبريد الإلكتروني (Gmail) مع كلمة السر.",
   },
   en: {
     title: "Enter the premium Algerian auto market.",
@@ -84,23 +66,6 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     phone: "Phone Number",
     email: "Email address",
     loginIdentifier: "Phone number or email",
-    phoneAdminSignin: "Verify admin phone by SMS",
-    phoneAdminDescription:
-      "Sign into the existing account first, then verify its admin phone by SMS. No phone-derived password is used.",
-    adminLoginRequired: "Sign into the existing account first, then try again.",
-    adminProfilePhoneMismatch:
-      "The phone number on this profile does not match the registered admin phone.",
-    sendCode: "Send verification code",
-    smsCode: "SMS code",
-    verifyCode: "Verify and continue",
-    useEmail: "Use email instead",
-    adminPhoneMismatch:
-      "Use the phone number registered for the admin account.",
-    phoneConfigError:
-      "Verification could not start. Check Firebase domain and SMS settings.",
-    adminClaimError:
-      "Admin access could not be verified. Check the number and SMS code, then retry.",
-    smsSent: "A verification code was sent to the admin phone.",
     password: "Password",
     forgotPassword: "Forgot password?",
     resetTitle: "Reset your password",
@@ -114,9 +79,14 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     backToSignIn: "Back to sign in",
     firstName: "First Name",
     lastName: "Last Name",
-    invalid: "Invalid email address or password.",
+    emailOptional: "Email (optional for password reset)",
+    serviceUnavailable:
+      "Sign-in service is currently unavailable. Please add VITE_FIREBASE_API_KEY in Settings > Secrets.",
+    invalid: "Invalid phone number/email or password.",
+    resetPhoneHint:
+      "Password reset links are available for accounts registered with an email address.",
     alreadyRegistered:
-      "Unable to create account. Check your details or try signing in.",
+      "This phone number or email is already registered. Try signing in.",
     profileFailed:
       "Your sign-in account was created, but its profile could not be set up. Contact the administrator before continuing.",
     startTrial: "Start 3-Day Free Trial",
@@ -127,7 +97,7 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
       "Welcome to GRAND Auto Luxe. Your 3-day free trial has started.",
     adminAccess: "Admin access granted.",
     legacyNotice:
-      "Admin access is granted to the signed-in account only after SMS verifies ownership of its phone number.",
+      "You can sign in with your phone number and password, or with your email address (Gmail) and password.",
   },
   fr: {
     title: "Accédez au marché automobile algérien premium.",
@@ -139,24 +109,6 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     phone: "Numéro de téléphone",
     email: "Adresse e-mail",
     loginIdentifier: "Téléphone ou adresse e-mail",
-    phoneAdminSignin: "Vérifier le téléphone admin par SMS",
-    phoneAdminDescription:
-      "Connectez-vous d’abord au compte existant, puis vérifiez son numéro admin par SMS. Aucun mot de passe dérivé du numéro n’est utilisé.",
-    adminLoginRequired:
-      "Connectez-vous d’abord au compte existant, puis réessayez.",
-    adminProfilePhoneMismatch:
-      "Le numéro du profil ne correspond pas au téléphone admin enregistré.",
-    sendCode: "Envoyer le code",
-    smsCode: "Code SMS",
-    verifyCode: "Vérifier et continuer",
-    useEmail: "Utiliser l’e-mail",
-    adminPhoneMismatch:
-      "Utilisez le numéro enregistré pour le compte administrateur.",
-    phoneConfigError:
-      "La vérification n’a pas démarré. Vérifiez le domaine et les paramètres SMS Firebase.",
-    adminClaimError:
-      "Impossible de confirmer les droits administrateur. Vérifiez le numéro et le code SMS.",
-    smsSent: "Un code de vérification a été envoyé au téléphone admin.",
     password: "Mot de passe",
     forgotPassword: "Mot de passe oublié ?",
     resetTitle: "Réinitialiser le mot de passe",
@@ -170,9 +122,14 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     backToSignIn: "Retour à la connexion",
     firstName: "Prénom",
     lastName: "Nom",
-    invalid: "Adresse e-mail ou mot de passe invalide.",
+    emailOptional: "E-mail (optionnel pour la réinitialisation)",
+    serviceUnavailable:
+      "Le service de connexion est indisponible. Ajoutez VITE_FIREBASE_API_KEY dans Settings > Secrets.",
+    invalid: "Numéro/e-mail ou mot de passe invalide.",
+    resetPhoneHint:
+      "La réinitialisation par lien est disponible pour les comptes enregistrés avec une adresse e-mail.",
     alreadyRegistered:
-      "Impossible de créer le compte. Vérifiez vos informations ou connectez-vous.",
+      "Ce numéro ou cet e-mail est déjà enregistré. Essayez de vous connecter.",
     profileFailed:
       "Votre compte a été créé, mais son profil n’a pas pu être configuré. Contactez l’administrateur avant de continuer.",
     startTrial: "Commencer l'essai gratuit de 3 jours",
@@ -183,12 +140,12 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
       "Bienvenue sur GRAND Auto Luxe. Votre essai gratuit de 3 jours a commencé.",
     adminAccess: "Accès administrateur accordé.",
     legacyNotice:
-      "L’accès admin est accordé au compte connecté uniquement après vérification du numéro par SMS.",
+      "Vous pouvez vous connecter avec votre numéro de téléphone et mot de passe, ou avec votre adresse e-mail (Gmail) et mot de passe.",
   },
 };
 
 function AuthPage() {
-  const [lang, setLang] = useState<Lang>("en");
+  const [lang, setLang] = useState<Lang>("ar");
   const t = TRANSLATIONS[lang];
   const isRtl = lang === "ar";
 
@@ -269,7 +226,6 @@ function AuthPage() {
 function SignIn({ t }: { t: Record<string, string> }) {
   const navigate = useNavigate();
   const { signIn, resetPassword } = useAuth();
-  const [phoneMode, setPhoneMode] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -295,7 +251,10 @@ function SignIn({ t }: { t: Record<string, string> }) {
       }
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : "";
-      if (
+      if (msg.includes("service-unavailable")) {
+        setErr(t.serviceUnavailable);
+      } else if (
+        msg.includes("invalid-identifier") ||
         msg.includes("user-not-found") ||
         msg.includes("wrong-password") ||
         msg.includes("invalid-credential")
@@ -315,6 +274,10 @@ function SignIn({ t }: { t: Record<string, string> }) {
     setResetError(false);
     setResetSent(false);
     try {
+      if (!email.trim().includes("@")) {
+        setResetError(true);
+        return;
+      }
       await resetPassword(email);
       setResetSent(true);
     } catch {
@@ -380,255 +343,60 @@ function SignIn({ t }: { t: Record<string, string> }) {
     );
   }
 
-  return phoneMode ? (
-    <PhoneAdminSignIn t={t} onBack={() => setPhoneMode(false)} />
-  ) : (
-    <>
-      <form onSubmit={submit} className="space-y-4">
-        <div>
-          <Label
-            htmlFor="signin-email"
-            className="text-xs uppercase tracking-widest text-muted-foreground"
-          >
-            {t.email}
-          </Label>
-          <Input
-            id="signin-email"
-            type="email"
-            autoComplete="username"
-            className="mt-1.5 bg-charcoal border-border"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </div>
-        <div>
-          <Label
-            htmlFor="signin-password"
-            className="text-xs uppercase tracking-widest text-muted-foreground"
-          >
-            {t.password}
-          </Label>
-          <Input
-            id="signin-password"
-            autoComplete="current-password"
-            type="password"
-            className="mt-1.5 bg-charcoal border-border"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </div>
-        {err && <ErrorBox>{err}</ErrorBox>}
-        <Button variant="gold" className="w-full h-11" disabled={loading}>
-          {loading && <Loader2 className="h-4 w-4 animate-spin" />} {t.signin}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className="w-full"
-          onClick={() => {
-            setErr(null);
-            setRecovering(true);
-          }}
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div>
+        <Label
+          htmlFor="signin-identifier"
+          className="text-xs uppercase tracking-widest text-muted-foreground"
         >
-          {t.forgotPassword}
-        </Button>
-      </form>
+          {t.loginIdentifier}
+        </Label>
+        <Input
+          id="signin-identifier"
+          type="text"
+          inputMode="email"
+          autoComplete="username"
+          dir="ltr"
+          placeholder="0781606765 / email@example.com"
+          className="mt-1.5 bg-charcoal border-border"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+      </div>
+      <div>
+        <Label
+          htmlFor="signin-password"
+          className="text-xs uppercase tracking-widest text-muted-foreground"
+        >
+          {t.password}
+        </Label>
+        <Input
+          id="signin-password"
+          autoComplete="current-password"
+          type="password"
+          dir="ltr"
+          className="mt-1.5 bg-charcoal border-border"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+        />
+      </div>
+      {err && <ErrorBox>{err}</ErrorBox>}
+      <Button variant="gold" className="w-full h-11" disabled={loading}>
+        {loading && <Loader2 className="h-4 w-4 animate-spin" />} {t.signin}
+      </Button>
       <Button
         type="button"
-        variant="outline"
-        className="mt-3 w-full"
-        onClick={() => setPhoneMode(true)}
+        variant="ghost"
+        className="w-full"
+        onClick={() => {
+          setErr(null);
+          setRecovering(true);
+        }}
       >
-        {t.phoneAdminSignin}
-      </Button>
-    </>
-  );
-}
-
-const ADMIN_PHONE_E164 = "+213781606765";
-
-function normalizeAlgerianPhone(value: string): string {
-  const digits = value.replace(/\D/g, "");
-  if (digits.startsWith("00213")) return `+213${digits.slice(5)}`;
-  if (digits.startsWith("213") && digits.length === 12) return `+${digits}`;
-  if (digits.startsWith("0") && digits.length === 10)
-    return `+213${digits.slice(1)}`;
-  if (digits.length === 9) return `+213${digits}`;
-  return "";
-}
-
-function PhoneAdminSignIn({
-  t,
-  onBack,
-}: {
-  t: Record<string, string>;
-  onBack: () => void;
-}) {
-  const navigate = useNavigate();
-  const { user, profile, loading: authLoading, reloadProfile } = useAuth();
-  const [phone, setPhone] = useState("0781606765");
-  const [code, setCode] = useState("");
-  const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(
-    null,
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const verifier = useRef<RecaptchaVerifier | null>(null);
-
-  useEffect(() => () => verifier.current?.clear(), []);
-
-  const startVerification = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    const e164 = normalizeAlgerianPhone(phone);
-    if (e164 !== ADMIN_PHONE_E164) {
-      setError(t.adminPhoneMismatch);
-      return;
-    }
-    const currentUser = firebaseAuth?.currentUser;
-    if (
-      !currentUser ||
-      currentUser.isAnonymous ||
-      currentUser.uid !== user?.uid
-    ) {
-      setError(t.adminLoginRequired);
-      return;
-    }
-    if (
-      !profile ||
-      normalizeAlgerianPhone(profile.phone) !== ADMIN_PHONE_E164
-    ) {
-      setError(t.adminProfilePhoneMismatch);
-      return;
-    }
-    if (!firebaseAuth) {
-      setError(t.phoneConfigError);
-      return;
-    }
-    setBusy(true);
-    try {
-      verifier.current ??= new RecaptchaVerifier(
-        firebaseAuth,
-        "admin-phone-recaptcha",
-        { size: "invisible" },
-      );
-      const result = await linkWithPhoneNumber(
-        currentUser,
-        e164,
-        verifier.current,
-      );
-      setConfirmation(result);
-      toast.success(t.smsSent);
-    } catch {
-      verifier.current?.clear();
-      verifier.current = null;
-      setError(t.phoneConfigError);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const confirmCode = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const currentUser = firebaseAuth?.currentUser;
-    if (!confirmation || !currentUser || currentUser.uid !== user?.uid) {
-      setError(t.adminLoginRequired);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const credential = await confirmation.confirm(code.trim());
-      if (!user || credential.user.uid !== user.uid) {
-        throw new Error("admin-account-changed");
-      }
-      const idToken = await credential.user.getIdToken(true);
-      await claimLegacyAdmin({ data: { idToken } });
-      await credential.user.getIdToken(true);
-      await reloadProfile();
-      const token = await credential.user.getIdTokenResult();
-      if (token.claims.admin !== true) throw new Error("admin-claim-failed");
-      toast.success(t.adminAccess);
-      navigate({ to: "/admin" });
-    } catch {
-      setError(t.adminClaimError);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form
-      onSubmit={confirmation ? confirmCode : startVerification}
-      className="flex flex-col gap-4"
-    >
-      <div className="flex flex-col gap-2">
-        <h2 className="text-xl font-semibold">{t.phoneAdminSignin}</h2>
-        <p className="text-sm text-muted-foreground">
-          {t.phoneAdminDescription}
-        </p>
-      </div>
-      {!confirmation ? (
-        <div>
-          <Label
-            htmlFor="admin-phone"
-            className="text-xs uppercase tracking-widest text-muted-foreground"
-          >
-            {t.phone}
-          </Label>
-          <Input
-            id="admin-phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            className="mt-1.5 bg-charcoal border-border"
-            value={phone}
-            onChange={(event) => setPhone(event.target.value)}
-            required
-          />
-        </div>
-      ) : (
-        <div>
-          <Label
-            htmlFor="admin-sms-code"
-            className="text-xs uppercase tracking-widest text-muted-foreground"
-          >
-            {t.smsCode}
-          </Label>
-          <Input
-            id="admin-sms-code"
-            type="text"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            className="mt-1.5 bg-charcoal border-border"
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            required
-          />
-        </div>
-      )}
-      <div id="admin-phone-recaptcha" />
-      {error && (
-        <div role="alert">
-          <ErrorBox>{error}</ErrorBox>
-        </div>
-      )}
-      <Button
-        variant="gold"
-        className="w-full h-11"
-        disabled={busy || authLoading}
-      >
-        {(busy || authLoading) && (
-          <Loader2 data-icon="inline-start" className="animate-spin" />
-        )}
-        {confirmation ? t.verifyCode : t.sendCode}
-      </Button>
-      <Button type="button" variant="ghost" onClick={onBack} disabled={busy}>
-        {t.useEmail}
+        {t.forgotPassword}
       </Button>
     </form>
   );
@@ -663,7 +431,9 @@ function SignUp({ t }: { t: Record<string, string> }) {
       navigate({ to: "/" });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : "";
-      if (msg.includes("profile-setup-failed")) {
+      if (msg.includes("service-unavailable")) {
+        setErr(t.serviceUnavailable);
+      } else if (msg.includes("profile-setup-failed")) {
         setErr(t.profileFailed);
       } else if (
         msg.includes("email-already-in-use") ||
@@ -700,19 +470,22 @@ function SignUp({ t }: { t: Record<string, string> }) {
       </div>
       <Field label={t.phone}>
         <Input
+          type="tel"
+          inputMode="tel"
+          dir="ltr"
           className="bg-charcoal border-border"
           required
-          placeholder="+213 555 000 000"
+          placeholder="0550 000 000"
           value={f.phone}
           onChange={(e) => setF({ ...f, phone: e.target.value })}
         />
       </Field>
-      <Field label={t.email}>
+      <Field label={t.emailOptional}>
         <Input
           type="email"
           autoComplete="email"
+          dir="ltr"
           className="bg-charcoal border-border"
-          required
           value={f.email}
           onChange={(e) => setF({ ...f, email: e.target.value })}
         />
